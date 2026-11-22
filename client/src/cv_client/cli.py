@@ -27,7 +27,7 @@ from .ui import fail, warn
 EPILOGUE = """\
 files:
   cv.toml has a [servers.<name>] section per server: folder, url, token,
-  timeout, [settings]. The folder holds every file that server is sent:
+  [settings]. The folder holds every file that server is sent:
   candidate_profile.json, candidate_data.json, candidate_preferences.md, and
   any prompt, template or image you want used instead of the server's own.
   The section name is the name --server_ver takes and the suffix its PDFs

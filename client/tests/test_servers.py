@@ -30,10 +30,9 @@ def test_the_pack_is_read_when_asked_for(tmp_path):
 def test_a_server_is_named_after_its_section_not_its_folder(tmp_path):
     make_server(tmp_path, "v11")
     server = read_server(tmp_path, "v05", {"folder": "v11", "url": "http://v05.invalid"})
-    assert (server.name, server.folder, server.default, server.timeout, server.settings) == (
+    assert (server.name, server.folder, server.default, server.settings) == (
         "v05",
         tmp_path / "v11",
         False,
-        1800.0,
         {},
     )

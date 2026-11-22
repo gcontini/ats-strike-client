@@ -1,7 +1,7 @@
 """The servers a CV is written with: one ``[servers.<name>]`` section each in ``cv.toml``.
 
 A section says where the server is and which of its pipelines to ask — one
-``url``, ``http://host/v1`` — its token, its timeout, the
+``url``, ``http://host/v1`` — its token, the
 ``[settings]`` table forwarded to it untouched, and the folder that holds everything it is
 sent: your candidate files, any prompt, template or image you want instead of
 its own, and a ``cache/`` it fills itself. The client reads no file name in
@@ -21,10 +21,6 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 
-#: How long to follow a CV job before giving up on it, by default.
-DEFAULT_TIMEOUT = 1800.0
-
-
 class ConfigError(RuntimeError):
     """The configuration cannot produce a working client."""
 
@@ -40,8 +36,6 @@ class Server:
     token: Optional[str] = None
     #: Analyses postings and writes the letter: ``default_server`` in ``cv.toml``.
     default: bool = False
-    #: Seconds to follow one CV job.
-    timeout: float = DEFAULT_TIMEOUT
     #: ``[settings]``: sent with every request as it is; its meaning is the server's.
     settings: Mapping[str, Any] = field(default_factory=dict)
 
@@ -70,7 +64,6 @@ def read_server(base: Path, name: str, raw: Any) -> Server:
         folder=folder,
         url=raw["url"],
         token=raw.get("token") or None,
-        timeout=float(raw.get("timeout", DEFAULT_TIMEOUT)),
         settings=dict(raw.get("settings") or {}),
     )
 
@@ -113,4 +106,4 @@ def load_servers(
     return targets, default_server
 
 
-__all__ = ["Server", "ConfigError", "DEFAULT_TIMEOUT", "read_server", "load_servers"]
+__all__ = ["Server", "ConfigError", "read_server", "load_servers"]

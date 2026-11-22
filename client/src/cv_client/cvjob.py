@@ -83,9 +83,8 @@ def _follow(
     verbose: bool,
 ) -> Union[Done, Failure]:
     """Every event up to the session's last, which is returned. A stream that
-    breaks is reopened after the last event it delivered, until the timeout."""
-    deadline = time.monotonic() + server.timeout
-    after, last_status = 0, ""
+    breaks is reopened after the last event it delivered."""
+    after = 0
     while True:
         try:
             for number, _, payload in api.events(request_id, after):
@@ -95,7 +94,6 @@ def _follow(
                 if isinstance(payload, Status):
                     if verbose and payload.detail:
                         say(payload.detail)
-                    last_status = payload.status
                     say(f"   {payload.status}")
                 elif isinstance(payload, StoreItem):
                     store(payload)
@@ -105,12 +103,6 @@ def _follow(
             reason = str(exc)
         else:
             reason = "the stream ended before the job did"
-        if time.monotonic() > deadline:
-            raise CVError(
-                f"the CV job gave no answer within {server.timeout:.0f}s (last status: "
-                f"{last_status or 'none'}); run the same posting again to pick it back up",
-                request_id=request_id,
-            )
         say(f"   ⚠ {reason}; reconnecting")
         time.sleep(RECONNECT_SECONDS)
 

@@ -426,7 +426,6 @@ verbose      = false              # same as -v on every run
 folder  = "v11"                   # its server folder, relative to this file
 url     = "https://ats-strike.example.run.app/v1"   # the server, then its pipeline
 token   = "the-bearer-token"      # only if the server requires one
-timeout = 1800                    # seconds to follow one CV job
 
 [servers.v11.settings]            # sent as is; what it means is the server's
 pages = 2
@@ -490,7 +489,7 @@ folder:
    `*_schema.json` or `resume.tex.jinja` of yours — the files `[files]`
    named too.
 2. In `cv.toml`, write a `[servers.v11]` section: `folder = "v11"`, `url`
-   from `server_url`, `token`, `timeout`, and under `[servers.v11.settings]`
+   from `server_url`, `token`, and under `[servers.v11.settings]`
    your `pages` and each `[extra_body.<role>]` table as
    `[servers.v11.settings.extra_body.<role>]`.
 3. Cut the rest of `cv.toml` down to `cover_letter` and `verbose` (add

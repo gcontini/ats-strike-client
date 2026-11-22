@@ -66,11 +66,11 @@ def test_a_cv_that_could_not_be_stored_is_not_acknowledged(api, server):
 
 
 def test_a_failed_job_is_acknowledged_then_raised_with_its_cause(api, server):
-    api.session = api.session[:3] + [("error", Failure(http_status=504, error="budget_exceeded [cv.cv]: out of time"))]
+    api.session = api.session[:3] + [("error", Failure(http_status=504, error="provider_timeout [cv.cv]: the model endpoint failed: X"))]
     with pytest.raises(CVError) as failure:
         follow(api, server)
     assert failure.value.status == 504
-    assert "budget_exceeded" in str(failure.value)
+    assert "provider_timeout" in str(failure.value)
     assert failure.value.request_id == session_id(JOB["job_description.txt"])
     assert api.calls[-1] == "acknowledge"
 
@@ -93,16 +93,6 @@ def test_a_dropped_stream_is_reopened_after_the_last_event_it_delivered(api, ser
     assert [i.name for i in stored].count("cv.json") == 1, "nothing stored twice"
     assert any("reconnecting" in line for line in said)
     assert said.count("   jd_evaluation") == 1, "nothing said twice"
-
-
-def test_a_stream_that_never_reaches_the_end_gives_up_at_the_timeout(api, server):
-    """Without acknowledging: the job may still finish, and the next run of
-    the same posting will find it."""
-    api.session = api.session[:2]  # never ends
-    with pytest.raises(CVError) as failure:
-        follow(api, replace(server, timeout=0))
-    assert "run the same posting again" in str(failure.value)
-    assert "acknowledge" not in api.calls
 
 
 def test_a_session_the_server_has_lost_is_not_reconnected_to(api, server):

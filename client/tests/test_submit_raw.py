@@ -111,7 +111,7 @@ def test_what_the_server_keeps_in_cache_lands_in_the_server_folder_even_when_the
         ("status", Status(status="started")),
         ("store", StoreItem.from_content("CACHE", "step", "items.json", '{"items": []}')),
         ("store", StoreItem.from_content("CACHE", "step", "../escape.json", "{}")),
-        ("error", Failure(http_status=504, error="budget_exceeded [Skill tree]: Run this job again to continue.")),
+        ("error", Failure(http_status=504, error="provider_timeout [Skill tree]: the model endpoint failed: X")),
     ]
     with pytest.raises(SystemExit):
         submit_raw.run(config, here, [])

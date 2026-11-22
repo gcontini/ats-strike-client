@@ -52,7 +52,6 @@ LaTeX install (for the client).
    folder  = "v11"                 # the folder above, relative to cv.toml
    url     = "https://ats-strike.example.run.app/v1"   # the server, then its pipeline
    token   = "the-bearer-token"    # only if the server requires one
-   # timeout = 1800                # seconds to follow one CV job
 
    # Optional, sent to the server as is: what it means is the server's.
    # [servers.v11.settings]

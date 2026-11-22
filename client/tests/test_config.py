@@ -138,14 +138,14 @@ def test_a_server_section_is_read_whole(home):
     make_server(home, "v11")
     (home / "cv.toml").write_text(
         '[servers.v11]\nfolder = "v11"\n'
-        'url = "https://cv.example"\ntoken = "abc"\ntimeout = 60\n'
+        'url = "https://cv.example"\ntoken = "abc"\n'
         "[servers.v11.settings]\npages = 2\n"
         "[servers.v11.settings.extra_body.cv]\ntemperature = 0.4\n"
     )
 
     server = load_config().default
 
-    assert (server.name, server.url, server.token, server.timeout) == ("v11", "https://cv.example", "abc", 60.0)
+    assert (server.name, server.url, server.token) == ("v11", "https://cv.example", "abc")
     assert server.settings == {"pages": 2, "extra_body": {"cv": {"temperature": 0.4}}}
 
 
