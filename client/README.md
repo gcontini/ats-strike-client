@@ -45,7 +45,7 @@ LaTeX install (for the client).
    `[servers.<name>]` section per server:
 
    ```toml
-   cover_letter = "no"             # no | yes | letter_only
+   cover_letter = "no"             # no | yes
    # verbose    = true             # same as -v on every run
 
    [servers.v11]
@@ -114,8 +114,8 @@ cv watch --in ~/Downloads/postings --out ~/applications
 
 Every `.txt` dropped into `--in` is checked and analysed, then deleted from
 `--in`. The analysis decides what happens next: `should_apply` YES gets its CV
-without a question, CHECK is shown to you (`y` = write the CV, `d` = discard,
-`s`/`n` = ask again later), NO goes to `discarded/`. CVs are written in the
+without a question, CHECK is shown to you (`y` = write the CV, `n`/`d` = discard,
+`s` = ask again later), NO goes to `discarded/`. CVs are written in the
 background while you read the next posting. Anything that is not a posting
 goes to `error/<day>/`; a posting that fails again the same day replaces its earlier copy. An analysed job folder can be
 dropped in too, to retry one from `error/` for instance.
@@ -227,7 +227,8 @@ run prints the first line at startup.
 | `--in FILE` | analysis | The posting to analyse. Required. |
 | `--output-format json\|folder` | analysis | Print the analysis as JSON (default), or write `<Company>_<Title>/` with `job_description.txt` and `analysis.json` into `--out`. |
 | `--out DIR` | analysis | Where `folder` writes. Default: `<data-dir>/incoming`. |
-| `--cover-letter no\|yes\|letter_only` | clipboard, watch, submit | Also write a cover letter, or write *only* one. Default `no`. |
+| `--cover-letter no\|yes` | clipboard, watch, submit | Also write a cover letter. Default `no`. |
+| `--generate-cv yes\|no` | clipboard, watch, submit | Write the CV. Default `yes`. With `no`, `--cover-letter yes` writes only the letter; otherwise approved postings wait in `working/`. |
 | `--yes` | clipboard, watch, submit | Submit every valid posting without asking. Unattended runs spend tokens on their own. In `watch`: never ask, and CHECK postings wait in `working/`. |
 | `--no-xlsx` | clipboard, watch, submit | Do not record delivered CVs in the spreadsheet. |
 | `--new` | clipboard, watch, submit, submit-raw | Write the CV again even when the server still has a run for the same posting, which is otherwise replayed. |

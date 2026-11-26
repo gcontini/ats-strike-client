@@ -145,6 +145,13 @@ def build_parser(names: Sequence[str] = (), default: Optional[str] = None) -> ar
             "--out", type=Path, help="Output folder (working/, error/, discarded/, CV/). Default: the current folder."
         )
         sub.add_argument("--cover-letter", choices=COVER_LETTER_MODES, help="Also write a cover letter (default: no).")
+        sub.add_argument(
+            "--generate-cv",
+            "--generate_cv",
+            dest="generate_cv",
+            choices=("yes", "no"),
+            help="Write the CV (default: yes). no: approved postings wait in working/, unless --cover-letter yes.",
+        )
         sub.add_argument("--yes", action="store_true", help=yes_help)
         sub.add_argument("--no-xlsx", action="store_true", help="Do not record delivered CVs in applications.xlsx.")
         add_new_flag(sub)
@@ -249,6 +256,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             default_needed=args.mode in ANALYSING_MODES,
             overrides={
                 "cover_letter": getattr(args, "cover_letter", None),
+                "generate_cv": getattr(args, "generate_cv", None),
                 "verbose": flag("verbose"),
             },
         )

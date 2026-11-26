@@ -162,18 +162,21 @@ def test_a_bad_cover_letter_mode_is_refused(home):
 
 
 @pytest.mark.parametrize(
-    "letter, selected, lanes",
+    "letter, cv, selected, lanes",
     [
-        ("no", [], ["v11"]),
-        ("no", ["v05"], ["v05"]),
-        ("yes", ["v05"], ["v05", "v11"]),
-        ("letter_only", ["v05"], ["v05", "v11"]),
-        ("yes", ["v11", "v05"], ["v11", "v05"]),
+        ("no", "yes", [], ["v11"]),
+        ("no", "yes", ["v05"], ["v05"]),
+        ("yes", "yes", ["v05"], ["v05", "v11"]),
+        ("yes", "no", ["v05"], ["v11"]),
+        ("no", "no", ["v05"], []),
+        ("yes", "yes", ["v11", "v05"], ["v11", "v05"]),
     ],
 )
-def test_lanes_are_the_targets_and_the_default_when_it_writes_the_letter(home, letter, selected, lanes):
+def test_lanes_are_the_targets_and_the_default_when_it_writes_the_letter(home, letter, cv, selected, lanes):
     two_servers(home)
-    config = load_config(selected=selected, default_needed=True, overrides={"cover_letter": letter})
+    config = load_config(
+        selected=selected, default_needed=True, overrides={"cover_letter": letter, "generate_cv": cv}
+    )
     assert [s.name for s in config.lanes()] == lanes
 
 

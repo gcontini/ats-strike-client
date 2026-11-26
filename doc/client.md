@@ -108,8 +108,8 @@ flowchart LR
     IN -->|"NO"| DISC["discarded/"]
     IN -->|"not a posting,<br/>or a call failed"| ERR["error/"]
     ASK -->|"y"| GEN
-    ASK -->|"d"| DISC
-    ASK -->|"s / n: later"| ASK
+    ASK -->|"n / d"| DISC
+    ASK -->|"s: later"| ASK
     GEN -->|"written"| CV["CV/"]
     GEN -->|"a call failed"| ERR
 ```
@@ -139,14 +139,14 @@ left alone until it stops changing.
 and answer:
 
 ```text
-y = write the CV (or paste the posting URL), d = discard, s/n = next, q = quit
+y = write the CV (or paste the posting URL), n/d = discard, s = skip, q = quit
 > https://jobs.example.com/12345
 ```
 
 - `y`, or the posting URL: its CV is queued. The URL is stored in
   `analysis.json` and goes to the spreadsheet.
-- `d`: it is filed under `discarded/`.
-- `s` or `n`: it is asked again after the others.
+- `n` or `d`: it is filed under `discarded/`.
+- `s`: it is asked again after the others.
 
 Your answer is kept in the folder as `approval_status.txt` — `APPROVED` or
 `DISCARDED` (`clipboard` and `submit` also write `PENDING` while they wait for
@@ -382,7 +382,8 @@ A session nobody came back for is kept for a day (the server's
 | `--in FILE` | analysis | The posting to analyse. Required. |
 | `--output-format json\|folder` | analysis | `json`: print the analysis on stdout. `folder`: write `<Company>_<Title>/` with `job_description.txt` and `analysis.json` into `--out`, replacing one of the same name. Default `json`. |
 | `--out DIR` | analysis | Where `--output-format folder` writes. Default: `<data-dir>/incoming`, created if missing. |
-| `--cover-letter no\|yes\|letter_only` | clipboard, watch, submit | Also write a cover letter, or write *only* one. The default server writes it. Default `no`. |
+| `--cover-letter no\|yes` | clipboard, watch, submit | Also write a cover letter. The default server writes it. Default `no`. |
+| `--generate-cv yes\|no` | clipboard, watch, submit | Write the CV. Default `yes`. With `no`, `--cover-letter yes` writes only the letter; otherwise approved postings wait in `working/` with their analysis, for a later run. |
 | `--yes` | clipboard, watch, submit | Submit every valid posting without asking. Unattended runs spend tokens on their own. A posting already applied to, discarded or in flight is skipped, still without asking. In `watch` it only stops the questions: YES postings get their CV, NO postings are discarded, CHECK postings wait in `working/` for a run without `--yes`. |
 | `--no-xlsx` | clipboard, watch, submit | Do not record delivered CVs in the spreadsheet. |
 | `--new` | clipboard, watch, submit, submit-raw | Write each CV again even when the server still has a run for the same posting, which is otherwise replayed. Refused while that run is still being written. |
@@ -419,7 +420,7 @@ Looked for as `--config`, then `$ATS_CONFIG`, then `cv.toml` in `--data-dir`
 
 ```toml
 default_server = "v11"            # analyses postings, writes the letter; optional with one server
-cover_letter = "no"               # no | yes | letter_only
+cover_letter = "no"               # no | yes
 verbose      = false              # same as -v on every run
 
 [servers.v11]                     # one section per server

@@ -160,7 +160,7 @@ class WorkingProcessor:
         self._queue_cv(folder, log)
 
     def discard(self, folder: Path) -> Path:
-        """You said d: kept under discarded/, with your answer in it."""
+        """You said n or d: kept under discarded/, with your answer in it."""
         log = TaggedLog(self.console, folder.name)
         write_approval(folder, DISCARDED)
         log.step("🗑 discarded by you")
@@ -275,7 +275,8 @@ class WorkingProcessor:
     def _queue_cv(self, folder: Path, log: TaggedLog) -> None:
         # The log is written before the folder is queued: from then on the CV
         # workers append to the same log.log.
-        if self._closed.is_set():
+        # No lanes: --generate-cv no and no letter.
+        if self._closed.is_set() or not self.generations:
             log.step("⏸ waits in working/ for the next start")
             log.append_to(folder / LOG_FILENAME)
             return

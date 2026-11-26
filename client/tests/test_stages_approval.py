@@ -53,8 +53,7 @@ def loop(processor, console, reviewer, keyboard=None, *, ask=True):
         ("d", Answer("discard")),
         ("discard", Answer("discard")),
         ("s", Answer("skip")),
-        ("n", Answer("skip")),
-        ("next", Answer("skip")),
+        ("n", Answer("discard")),
         ("q", Answer("quit")),
         ("QUIT", Answer("quit")),
         ("https://jobs.example/42", Answer("approve", url="https://jobs.example/42")),
@@ -181,7 +180,7 @@ def test_the_terminal_asks_again_until_it_gets_an_answer(capsys):
     assert answer == Answer("discard")
     out = capsys.readouterr().out
     assert "Head of IT" in out and "JD ANALYSIS" in out
-    assert out.count("⚠ y, d, s/n or q") == 1, "a blank line is not complained about"
+    assert out.count("⚠ y, n/d, s or q") == 1, "a blank line is not complained about"
 
 
 def test_what_was_typed_before_the_question_is_thrown_away():

@@ -3,7 +3,7 @@
 ``cv.toml`` holds the client's settings and one section per server::
 
     default_server = "v11"
-    cover_letter   = "no"           # "no" | "yes" | "letter_only"
+    cover_letter   = "no"           # "no" | "yes"
     verbose        = false
 
     [servers.v11]
@@ -25,7 +25,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from .servers import ConfigError, Server, load_servers
 
 #: What --cover-letter accepts.
-COVER_LETTER_MODES = ("no", "yes", "letter_only")
+COVER_LETTER_MODES = ("no", "yes")
 
 CONFIG_NAME = "cv.toml"
 
@@ -39,6 +39,8 @@ class Config:
     #: The server that analyses postings and writes the letter.
     default: Optional[Server] = None
     cover_letter: str = "no"
+    #: --generate-cv: "no" stops each approved posting in working/, or writes only its letter.
+    generate_cv: str = "yes"
     #: --verbose: print what the server reports about each step, and its log lines.
     verbose: bool = False
     #: Where the config came from, for the messages that mention it.
@@ -54,8 +56,8 @@ class Config:
     def lanes(self) -> List[Server]:
         """One CV queue each: every target, and the default when a letter is
         asked for and it is not a target."""
-        lanes = list(self.targets)
-        if self.cover_letter != "no" and self.default is not None and self.default not in lanes:
+        lanes = list(self.targets) if self.generate_cv == "yes" else []
+        if self.cover_letter == "yes" and self.default is not None and self.default not in lanes:
             lanes.append(self.default)
         return lanes
 

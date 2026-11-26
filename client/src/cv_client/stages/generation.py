@@ -58,9 +58,8 @@ class CvWriter:
         """
         calls = self.calls[server.name]
         files = JobFiles(folder, server)
-        mode = self.config.cover_letter
         try:
-            if server in self.config.targets and mode != "letter_only":
+            if server in self.config.targets and self.config.generate_cv == "yes":
                 log.step(f"✍ {server.name}: writing the CV (this takes minutes)...")
                 write_cv(
                     calls.api,
@@ -71,7 +70,7 @@ class CvWriter:
                     new=self.new,
                     verbose=self.config.verbose,
                 )
-            if server.default and mode in ("yes", "letter_only"):
+            if server.default and self.config.cover_letter == "yes":
                 self._letter(folder, calls, files, log)
         except CVError as exc:
             calls.failed(log, exc)
@@ -91,7 +90,7 @@ class CvWriter:
         return f"{server.name}|{self.calls[server.name].api.server_version}" if server else ""
 
     def _row_server(self, folder: Path, written: Sequence[str]) -> Optional[Server]:
-        if self.config.cover_letter == "letter_only":
+        if self.config.generate_cv == "no":
             return None
         servers = {server.name: server for server in self.config.servers()}
         default = [self.config.default.name] if self.config.default else []

@@ -93,30 +93,40 @@ def test_a_generated_cv_gets_a_spreadsheet_row_pointing_at_its_pdf(processor, wo
 
 
 @pytest.mark.parametrize(
-    "mode, expected, letter",
+    "mode, cv, expected, letter",
     [
-        ("no", ["create_cv", "events", "acknowledge"], False),
-        ("yes", ["create_cv", "events", "acknowledge", "letter"], True),
-        ("letter_only", ["letter"], True),
+        ("no", "yes", ["create_cv", "events", "acknowledge"], False),
+        ("yes", "yes", ["create_cv", "events", "acknowledge", "letter"], True),
+        ("yes", "no", ["letter"], True),
     ],
 )
-def test_cover_letter_modes_decide_what_runs(api, config, workspace, console, mode, expected, letter):
-    processor = build(replace(config, cover_letter=mode), {"v11": api}, workspace, console)
+def test_cover_letter_modes_decide_what_runs(api, config, workspace, console, mode, cv, expected, letter):
+    processor = build(replace(config, cover_letter=mode, generate_cv=cv), {"v11": api}, workspace, console)
     run_one(processor, yes_posting(processor))
 
     done = delivered(workspace)
     assert api.calls == expected
     assert (done / "cover_letter.txt").is_file() is letter
-    assert (done / f"{STEM}.pdf").is_file() is (mode != "letter_only")
+    assert (done / f"{STEM}.pdf").is_file() is (cv == "yes")
     cv_path = row(workspace)["cv_path"]
-    if mode == "letter_only":
+    if cv == "no":
         assert cv_path is None
     else:
         assert cv_path.endswith(f"{STEM}.pdf")
 
 
+def test_no_cv_and_no_letter_leaves_the_posting_in_working(api, config, workspace, console):
+    processor = build(replace(config, generate_cv="no"), {"v11": api}, workspace, console)
+    folder = processor.submit(JD_TEXT, analysis(should_apply="YES"), TaggedLog(console, "posting.txt"))
+
+    assert processor.generations == {}
+    assert api.calls == []
+    assert folder.parent == workspace.working
+    assert (folder / "analysis.json").is_file()
+
+
 def test_the_letter_is_sent_the_job_with_its_analysis_and_its_log_kept(api, config, workspace, console):
-    processor = build(replace(config, cover_letter="letter_only"), {"v11": api}, workspace, console)
+    processor = build(replace(config, cover_letter="yes", generate_cv="no"), {"v11": api}, workspace, console)
     run_one(processor, yes_posting(processor))
 
     assert sorted(api.seen_job) == ["analysis.json", "job_description.txt"]

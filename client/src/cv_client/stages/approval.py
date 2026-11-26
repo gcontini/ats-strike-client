@@ -6,8 +6,8 @@ waiting for you, and it lets the posting being analysed and the CV being
 written finish first.
 
     y    write its CV (paste the posting URL instead to keep it too)
-    d    discard it
-    s/n  next: ask again after the others
+    n/d  discard it
+    s    skip: ask again after the others
     q    quit
 """
 
@@ -29,8 +29,8 @@ if TYPE_CHECKING:
 #: A pasted URL longer than this is a paste gone wrong, not a link.
 MAX_URL_CHARS = 300
 
-PROMPT = "y = write the CV (or paste the posting URL), d = discard, s/n = next, q = quit"
-HINT = "⚠ y, d, s/n or q — or paste the posting URL (at most 300 characters)."
+PROMPT = "y = write the CV (or paste the posting URL), n/d = discard, s = skip, q = quit"
+HINT = "⚠ y, n/d, s or q — or paste the posting URL (at most 300 characters)."
 IDLE_HINT = "nothing is waiting for you. q = let the running work finish, then quit; Ctrl-C = stop now"
 
 
@@ -52,9 +52,9 @@ def parse_answer(text: str) -> Optional[Answer]:
     low = answer.lower()
     if low in ("y", "yes"):
         return Answer("approve")
-    if low in ("d", "discard"):
+    if low in ("n", "no", "d", "discard"):
         return Answer("discard")
-    if low in ("s", "skip", "n", "next"):
+    if low in ("s", "skip"):
         return Answer("skip")
     if low in ("q", "quit"):
         return Answer("quit")
