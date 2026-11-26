@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import threading
 
 import pytest
@@ -110,7 +112,7 @@ def test_a_posting_seen_before_is_still_removed(reader, inbox, workspace, capsys
 def test_a_known_job_posting_url_is_deleted_without_a_call(reader, inbox, workspace, api, capsys, where):
     earlier = make_job(getattr(workspace, where) / day())
     (earlier / "analysis.json").write_text(
-        analysis(posting_url="https://it.linkedin.com/jobs/view/4470889642/?refId=x").model_dump_json()
+        json.dumps(analysis(posting_url="https://it.linkedin.com/jobs/view/4470889642/?refId=x"))
     )
     (inbox / "posting.txt").write_text("JOB_POSTING: https://www.linkedin.com/jobs/view/4470889642/\n" + JD_TEXT)
     scan(reader)
@@ -128,7 +130,7 @@ def test_a_known_job_posting_url_in_progress_is_deleted(reader, inbox, workspace
     scan(reader)
     [folder] = workspace.working_jobs()
     (folder / "analysis.json").write_text(
-        analysis(posting_url="https://www.linkedin.com/jobs/search/?currentJobId=4470889642").model_dump_json()
+        json.dumps(analysis(posting_url="https://www.linkedin.com/jobs/search/?currentJobId=4470889642"))
     )
 
     (inbox / "second.txt").write_text("JOB_POSTING: https://www.linkedin.com/jobs/view/4470889642\n" + JD_TEXT)

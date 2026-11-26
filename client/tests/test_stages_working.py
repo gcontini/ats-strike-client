@@ -138,8 +138,8 @@ def test_a_name_clash_never_touches_the_first_folder(processor):
     second = submit(processor, should_apply="YES", job_title=title + "Rome")
 
     assert second.name == first.name + "_2"
-    assert read_analysis(first).job_title.endswith("Milan")
-    assert read_analysis(second).job_title.endswith("Rome")
+    assert read_analysis(first)["job_title"].endswith("Milan")
+    assert read_analysis(second)["job_title"].endswith("Rome")
 
 
 # --- your answers ---------------------------------------------------------------
@@ -150,7 +150,7 @@ def test_approving_queues_it_and_keeps_your_answer(processor):
     processor.approve(folder, url="https://jobs.example/42")
 
     assert (folder / "approval_status.txt").read_text().strip() == "APPROVED"
-    assert read_analysis(folder).posting_url == "https://jobs.example/42"
+    assert read_analysis(folder)["posting_url"] == "https://jobs.example/42"
     assert queued(processor.generations["v11"]) == [folder]
 
 

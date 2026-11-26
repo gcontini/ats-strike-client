@@ -35,7 +35,6 @@ from cv_contracts import (
 
 from cv_client.api import CVError
 from cv_client.config import Config
-from cv_client.jdanalysis import JDAnalysis
 from cv_client.servers import Server
 from cv_client.stages.calls import Calls
 from cv_client.ui import Decision
@@ -65,7 +64,7 @@ LOG_LINE = "2026-01-15T09:00:00 INFO    [cv.jd_evaluation] ⏱ [cv] gpt-fake 1.2
 TOTAL_LINE = "2026-01-15T09:00:05 INFO    [run] Σ 1 model call(s), 1.2s | input=10, thinking=0, output=20"
 
 
-def analysis(**overrides) -> JDAnalysis:
+def analysis(**overrides) -> dict:
     data = dict(
         match_percentage=82,
         match_rationale="Strong overlap.",
@@ -85,7 +84,7 @@ def analysis(**overrides) -> JDAnalysis:
         should_apply_reason="Good match, salary not stated.",
     )
     data.update(overrides)
-    return JDAnalysis(**data)
+    return data
 
 
 def document() -> dict:
@@ -215,7 +214,7 @@ class FakeApi:
 
     def analyze(self, pack, job, settings):
         self._record("analyze", pack, job, settings)
-        return envelope(Analysed(analysis=self.analysis.model_dump(exclude_unset=True), items=[log_item(LOG_LINE)]))
+        return envelope(Analysed(analysis=self.analysis, items=[log_item(LOG_LINE)]))
 
     def create_cv(self, pack, job, settings, request_id):
         self._record("create_cv", pack, job, settings)
@@ -389,7 +388,7 @@ def make_job(
     folder.mkdir(parents=True)
     (folder / "job_description.txt").write_text(JD_TEXT, encoding="utf-8")
     if with_analysis:
-        (folder / "analysis.json").write_text(analysis(should_apply=should_apply).model_dump_json(), encoding="utf-8")
+        (folder / "analysis.json").write_text(json.dumps(analysis(should_apply=should_apply)), encoding="utf-8")
     if approval is not None:
         (folder / "approval_status.txt").write_text(approval, encoding="utf-8")
     for filename, content in files.items():

@@ -14,9 +14,9 @@ from pathlib import Path
 from typing import Optional
 
 from ..config import Config
-from ..jdanalysis import JDAnalysis
 from ..stages.generation import CvWriter, GenerationWorker
 from ..stages.intake import Intake
+from ..stages.jobfolder import parse_analysis
 from ..stages.terminal import Console, Keyboard
 from ..stages.working import WorkingProcessor
 from ..tracking import build_tracker
@@ -38,13 +38,13 @@ def run(
     jd_file = Path(jd_file).expanduser()
     if not jd_file.is_file():
         fail(f"no such file: {jd_file}")
-    given: Optional[JDAnalysis] = None
+    given: Optional[dict] = None
     if analysis is not None:
         analysis = Path(analysis).expanduser()
         if not analysis.is_file():
             fail(f"no such file: {analysis}")
         try:
-            given = JDAnalysis.model_validate_json(analysis.read_text(encoding="utf-8"))
+            given = parse_analysis(analysis.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             fail(f"{analysis} is not a valid analysis: {exc}")
 

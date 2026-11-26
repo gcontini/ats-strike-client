@@ -13,13 +13,12 @@ from typing import Optional
 
 from cv_contracts import static_jd_guess
 
-from ..jdanalysis import JDAnalysis
 from ..joblog import JobLog
 from ..workspace import JD_FILENAME
 from .calls import Calls
 
 
-def analyse(calls: Calls, text: str, log: JobLog) -> Optional[JDAnalysis]:
+def analyse(calls: Calls, text: str, log: JobLog) -> Optional[dict]:
     """The posting's analysis; ``None``, with why in ``log``, for one that is not.
 
     The reply's log lines go into ``log``. A failed call raises
@@ -38,7 +37,7 @@ def analyse(calls: Calls, text: str, log: JobLog) -> Optional[JDAnalysis]:
     server = calls.server
     reply = calls.make(lambda: calls.api.analyze(server.pack(), job, server.settings))
     calls.keep_log(log, reply.items)
-    return JDAnalysis.model_validate(reply.analysis)
+    return reply.analysis
 
 
 __all__ = ["analyse"]

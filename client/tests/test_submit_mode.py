@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import threading
 import time
 
@@ -9,7 +11,6 @@ from dataclasses import replace
 
 import pytest
 
-from cv_client.jdanalysis import JDAnalysis
 from cv_client.modes import submit
 
 from conftest import JD_TEXT, FakeApi, analysis, make_job, make_server
@@ -53,14 +54,14 @@ def test_the_cv_is_filed_before_it_returns(served, config, jd, workspace):
 
 def test_an_analysis_file_skips_detection_and_analysis(served, config, jd, workspace, tmp_path):
     given = tmp_path / "analysis.json"
-    given.write_text(analysis(match_percentage=64).model_dump_json(), encoding="utf-8")
+    given.write_text(json.dumps(analysis(match_percentage=64)), encoding="utf-8")
 
     assert submit.run(config, jd, workspace.root, analysis=given, assume_yes=True) == 0
 
     assert served.calls == ["create_cv", "events", "acknowledge"]
     [delivered] = workspace.cv.glob("*/Acme_Corp_Head_of_IT")
-    kept = JDAnalysis.model_validate_json((delivered / "analysis.json").read_text())
-    assert kept.match_percentage == 64, "the analysis given, not a new one"
+    kept = json.loads((delivered / "analysis.json").read_text())
+    assert kept["match_percentage"] == 64, "the analysis given, not a new one"
     assert given.exists()
 
 
@@ -117,7 +118,7 @@ def test_leftovers_are_left_alone(served, config, jd, workspace):
         workspace.working,
         "Left_Over",
         approval="APPROVED",
-        **{"analysis.json": analysis(company_name="Other Co").model_dump_json()},
+        **{"analysis.json": json.dumps(analysis(company_name="Other Co"))},
     )
     assert submit.run(config, jd, workspace.root, assume_yes=True) == 0
     assert [p.name for p in workspace.working.iterdir()] == ["Left_Over"]

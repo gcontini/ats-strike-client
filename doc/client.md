@@ -554,7 +554,9 @@ that already holds its CV is rendered rather than written again.
 To revise a CV: edit `<job>/v11/cv.json` and run `cv render` on it — one
 LaTeX compile, no model calls. Editing the `.tex` and rendering that works
 too. The spreadsheet's own header row is the schema: rename, reorder or add
-columns in your copy and the rows follow.
+columns in your copy and the rows follow. A column named like a field of the
+analysis (`jd_language`, `match_percentage`, ...) is filled from it, as far as the
+server sent that field; a column your copy lacks is not added.
 
 `log.log` holds the client's steps, and every line each server logged for the
 job — the analysis, the CV as it streamed in, the letter — under the server's

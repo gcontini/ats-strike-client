@@ -16,7 +16,6 @@ from pathlib import Path
 
 from ..api import CVError
 from ..config import Config
-from ..jdanalysis import JDAnalysis
 from ..joblog import JobLog
 from ..stages.jobfolder import write_analysis
 from ..ui import fail
@@ -50,8 +49,8 @@ def run(config: Config, jd_file: Path, out: Path, *, output_format: str = "json"
     if output_format == "json":
         print(json.dumps(reply.analysis, indent=2, ensure_ascii=False), flush=True)
         return 0
-    analysis = JDAnalysis.model_validate(reply.analysis)
-    staged = staged_job(Path(out).expanduser(), analysis.company_name, analysis.job_title)
+    analysis = reply.analysis
+    staged = staged_job(Path(out).expanduser(), str(analysis.get("company_name") or "unknown"), str(analysis.get("job_title") or "unknown"))
     (staged / JD_FILENAME).write_text(text, encoding="utf-8")
     write_analysis(staged, analysis)
     print(f"✅ {unstage(staged)}", flush=True)

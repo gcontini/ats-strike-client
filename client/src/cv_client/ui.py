@@ -11,7 +11,6 @@ import sys
 from dataclasses import dataclass
 from typing import Optional, Protocol
 
-from .jdanalysis import JDAnalysis
 from .stages.terminal import END_OF_INPUT, Keyboard
 
 
@@ -27,28 +26,16 @@ class Decision:
 class Confirmer(Protocol):
     """Asked once per posting, before anything is spent on it."""
 
-    def confirm(self, analysis: JDAnalysis) -> Decision: ...
+    def confirm(self, analysis: dict) -> Decision: ...
 
 
-def print_analysis(analysis: JDAnalysis) -> None:
+def print_analysis(analysis: dict) -> None:
     """The analysis table — the thing you actually read before deciding."""
     print("\n" + "=" * 56)
     print("📊 JD ANALYSIS")
     print("=" * 56)
-    print(f"Job title         : {analysis.job_title}")
-    print(f"Match %           : {analysis.match_percentage}%  ({analysis.match_rationale or 'no rationale'})")
-    print(f"Work location     : {analysis.work_location or 'not specified'}")
-    print(f"Work mode         : {analysis.work_mode}")
-    print(f"Expected salary   : {analysis.expected_salary or 'not specified'}")
-    print(f"Max salary        : {analysis.max_salary if analysis.max_salary != -1 else 'not found'}")
-    print(f"Salary match      : {'not specified' if analysis.salary_match is None else analysis.salary_match}")
-    print(f"Hard skills       : {', '.join(analysis.hard_skills) or 'n/a'}")
-    print(f"Soft skills       : {', '.join(analysis.soft_skills) or 'n/a'}")
-    print(f"Company           : {analysis.company_name}")
-    print(f"Posting URL       : {analysis.posting_url or 'not detected'}")
-    print(f"Gaps              : {analysis.gaps}")
-    print(f"Personal pref     : {analysis.pers_preference_score} — {analysis.pers_preferences}")
-    print(f"Should apply      : {analysis.should_apply} — {analysis.should_apply_reason}")
+    for name, value in analysis.items():
+        print(f"{name:<18}: {value}")
     print("=" * 56)
 
 
@@ -64,7 +51,7 @@ class PromptConfirmer:
         self.keyboard = keyboard
         self.poll_seconds = poll_seconds
 
-    def confirm(self, analysis: JDAnalysis) -> Decision:
+    def confirm(self, analysis: dict) -> Decision:
         # A second y meant for the last posting must not submit this one.
         self.keyboard.discard_typed_ahead()
         print_analysis(analysis)
@@ -98,10 +85,10 @@ class PromptConfirmer:
 class AutoConfirmer:
     """Says yes to every new posting — ``--yes``, for an unattended run."""
 
-    def confirm(self, analysis: JDAnalysis) -> Decision:
+    def confirm(self, analysis: dict) -> Decision:
         print_analysis(analysis)
         print("→ submitting automatically (--yes)", flush=True)
-        return Decision(submit=True, url=analysis.posting_url)
+        return Decision(submit=True, url=analysis.get("posting_url"))
 
 
 def ask_recovery(files: int, folders: int) -> str:

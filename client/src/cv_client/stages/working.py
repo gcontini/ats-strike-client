@@ -28,7 +28,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Sequence, Set
 
 from ..duplicates import find_previous
-from ..jdanalysis import JDAnalysis
 from ..tracking import TEMPLATE_NAME, Tracker
 from ..workspace import JD_FILENAME, LOG_FILENAME, Workspace
 from .jobfolder import (
@@ -94,7 +93,7 @@ class WorkingProcessor:
         with self._lock:
             return self._seen_before({"posting_url": url}, log)
 
-    def submit(self, jd_text: str, analysis: JDAnalysis, log: TaggedLog) -> Optional[Path]:
+    def submit(self, jd_text: str, analysis: dict, log: TaggedLog) -> Optional[Path]:
         """A posting the inbox has analysed. ``None`` for one seen before."""
         folder = self._new_job(jd_text, analysis, log)
         if folder is not None:
@@ -110,15 +109,15 @@ class WorkingProcessor:
         """
         analysis = read_analysis(source)
         with self._lock:
-            if self._seen_before(analysis.model_dump(), log):
+            if self._seen_before(analysis, log):
                 return None
-            folder = self.workspace.new_job(analysis.company_name, analysis.job_title)
+            folder = self.workspace.new_job(str(analysis.get("company_name") or ""), str(analysis.get("job_title") or ""))
             shutil.copytree(source, folder, dirs_exist_ok=True)
         self._send(folder, log)
         return folder
 
     # --- from clipboard and submit ------------------------------------------
-    def hold(self, jd_text: str, analysis: JDAnalysis, log: TaggedLog) -> Optional[Path]:
+    def hold(self, jd_text: str, analysis: dict, log: TaggedLog) -> Optional[Path]:
         """A posting you are about to be asked about: its folder, marked
         ``PENDING`` and sent nowhere until you answer. ``None`` for one seen
         before.
@@ -154,7 +153,7 @@ class WorkingProcessor:
         log = TaggedLog(self.console, folder.name)
         if url:
             analysis = read_analysis(folder)
-            analysis.posting_url = url
+            analysis["posting_url"] = url
             write_analysis(folder, analysis)
         write_approval(folder, APPROVED)
         log.step("👍 approved")
@@ -295,13 +294,13 @@ class WorkingProcessor:
         self.console.say(f"{'✅' if what == 'delivered' else '🗑'} {what}: {folder.name} -> {target}")
         return target
 
-    def _new_job(self, jd_text: str, analysis: JDAnalysis, log: TaggedLog) -> Optional[Path]:
+    def _new_job(self, jd_text: str, analysis: dict, log: TaggedLog) -> Optional[Path]:
         """``working/<Company>_<Title>`` holding the posting and its analysis,
         or ``None`` for a posting seen before."""
         with self._lock:
-            if self._seen_before(analysis.model_dump(), log):
+            if self._seen_before(analysis, log):
                 return None
-            folder = self.workspace.new_job(analysis.company_name, analysis.job_title)
+            folder = self.workspace.new_job(str(analysis.get("company_name") or ""), str(analysis.get("job_title") or ""))
             (folder / JD_FILENAME).write_text(jd_text, encoding="utf-8")
             write_analysis(folder, analysis)
         return folder

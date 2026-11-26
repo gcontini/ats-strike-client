@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from cv_client.stages.calls import Calls
@@ -84,7 +86,7 @@ def test_you_are_asked_whatever_should_apply_says(api, server, processor, should
     api.analysis = analysis(should_apply=should_apply)
     intake, confirmer = build(api, server, processor, Decision(submit=False))
     intake.take(JD_TEXT, "clipboard")
-    assert [a.should_apply for a in confirmer.seen] == [should_apply]
+    assert [a["should_apply"] for a in confirmer.seen] == [should_apply]
 
 
 def test_yes_queues_its_cv_and_keeps_your_answer(api, server, processor, workspace):
@@ -104,7 +106,7 @@ def test_a_pasted_url_is_stored_in_the_analysis(api, server, processor, workspac
     intake, _ = build(api, server, processor, Decision(submit=True, url="https://jobs.example/42"))
     intake.take(JD_TEXT, "clipboard")
     [folder] = workspace.working_jobs()
-    assert read_analysis(folder).posting_url == "https://jobs.example/42"
+    assert read_analysis(folder)["posting_url"] == "https://jobs.example/42"
 
 
 def test_saying_no_files_it_under_discarded(api, server, processor, workspace):
@@ -152,7 +154,7 @@ def test_a_given_analysis_skips_detection_and_analysis(api, server, processor, w
     assert api.calls == []
     assert len(confirmer.seen) == 1, "it is still asked about before spending"
     [folder] = workspace.working_jobs()
-    assert read_analysis(folder).match_percentage == 64, "the analysis given, not a new one"
+    assert read_analysis(folder)["match_percentage"] == 64, "the analysis given, not a new one"
 
 
 # --- a leftover ------------------------------------------------------------------------

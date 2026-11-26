@@ -5,6 +5,8 @@ Every wait has a deadline, so a deadlock fails the test instead of hanging it.
 
 from __future__ import annotations
 
+import json
+
 import queue
 import threading
 import time
@@ -58,7 +60,7 @@ class ByFirstLine(FakeApi):
     def analyze(self, pack, job, settings):
         self._record("analyze")
         company = job["job_description.txt"].decode().split("\n", 1)[0]
-        return envelope(Analysed(analysis=analysis(company_name=company, should_apply="YES").model_dump()))
+        return envelope(Analysed(analysis=analysis(company_name=company, should_apply="YES")))
 
 
 class Slow(ByFirstLine):
@@ -121,7 +123,7 @@ def approval(folder):
 
 
 def companies(confirmer):
-    return [a.company_name for a in confirmer.seen]
+    return [a["company_name"] for a in confirmer.seen]
 
 
 def test_the_next_posting_is_asked_about_while_a_cv_is_written(config, workspace, typist):
@@ -179,7 +181,7 @@ def test_leftovers_come_first_asked_about_or_written(config, workspace, typist):
         workspace.working,
         "Approved_Before",
         approval="APPROVED",
-        **{"analysis.json": analysis(company_name="Approved Co").model_dump_json()},
+        **{"analysis.json": json.dumps(analysis(company_name="Approved Co"))},
     )
     clipboard = Clipboard()
     clipboard.copy(posting("Alpha"))

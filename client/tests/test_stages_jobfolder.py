@@ -62,7 +62,7 @@ def job_folder(tmp_path, **files):
 
 def test_classify_reads_the_folder(tmp_path):
     folder = job_folder(
-        tmp_path, job_description__txt="a posting", analysis__json=analysis(should_apply="CHECK").model_dump_json()
+        tmp_path, job_description__txt="a posting", analysis__json=json.dumps(analysis(should_apply="CHECK"))
     )
     assert classify(folder)[0] == "approve"
     write_approval(folder, "APPROVED")
@@ -80,7 +80,7 @@ def test_an_analysis_that_does_not_validate_is_an_error_that_says_so(tmp_path):
 def test_a_folder_holding_its_cv_is_written_like_any_other(tmp_path):
     """Each server is sent what it stored, and renders it: not the client's call."""
     folder = job_folder(
-        tmp_path, job_description__txt="a posting", analysis__json=analysis(should_apply="YES").model_dump_json()
+        tmp_path, job_description__txt="a posting", analysis__json=json.dumps(analysis(should_apply="YES"))
     )
     (folder / "v11").mkdir()
     (folder / "v11" / "cv.json").write_text("{}")
@@ -107,7 +107,7 @@ def test_an_analysis_keeps_what_the_client_does_not_know_and_adds_nothing(tmp_pa
         ),
     )
     parsed = read_analysis(folder)
-    parsed.posting_url = "https://jobs.example/1"
+    parsed["posting_url"] = "https://jobs.example/1"
     write_analysis(folder, parsed)
 
     assert json.loads((folder / "analysis.json").read_text()) == {

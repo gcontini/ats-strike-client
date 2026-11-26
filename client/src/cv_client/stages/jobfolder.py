@@ -18,10 +18,10 @@ it again (see :class:`~cv_client.workspace.JobFiles`).
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Collection, Literal, Optional, Tuple
 
-from ..jdanalysis import JDAnalysis
 from ..workspace import ANALYSIS_FILENAME, JD_FILENAME
 
 #: What you decided about a posting that needed you, kept in its folder.
@@ -38,7 +38,7 @@ Route = Literal["error", "generate", "approve", "discard"]
 _BY_SHOULD_APPLY: dict[str, Route] = {"YES": "generate", "CHECK": "approve", "NO": "discard"}
 
 
-def route(names: Collection[str], analysis: Optional[JDAnalysis], approval: Optional[str]) -> Tuple[Route, str]:
+def route(names: Collection[str], analysis: Optional[dict], approval: Optional[str]) -> Tuple[Route, str]:
     """Where a job folder goes next, and why.
 
     ``names`` are the files it holds, ``analysis`` its validated
@@ -51,7 +51,7 @@ def route(names: Collection[str], analysis: Optional[JDAnalysis], approval: Opti
     if analysis is None:
         return "error", f"no valid {ANALYSIS_FILENAME}"
     if approval is None:
-        return _BY_SHOULD_APPLY[analysis.should_apply], f"should_apply is {analysis.should_apply}"
+        return _BY_SHOULD_APPLY[analysis["should_apply"]], f"should_apply is {analysis['should_apply']}"
     decision = approval.strip().upper()
     if decision == APPROVED:
         return "generate", "approved"
@@ -80,14 +80,21 @@ def read_jd(folder: Path) -> str:
     return (folder / JD_FILENAME).read_bytes().decode("utf-8", errors="replace")
 
 
-def read_analysis(folder: Path) -> JDAnalysis:
-    return JDAnalysis.model_validate_json((folder / ANALYSIS_FILENAME).read_text(encoding="utf-8"))
+def read_analysis(folder: Path) -> dict:
+    return parse_analysis((folder / ANALYSIS_FILENAME).read_text(encoding="utf-8"))
 
 
-def write_analysis(folder: Path, analysis: JDAnalysis) -> None:
-    """What the server wrote, and what you changed since: no default the
-    client filled in is added."""
-    (folder / ANALYSIS_FILENAME).write_text(analysis.model_dump_json(indent=2, exclude_unset=True), encoding="utf-8")
+def parse_analysis(text: str) -> dict:
+    """The analysis as the server wrote it. The one field the client acts on,
+    ``should_apply``, has to be there."""
+    analysis = json.loads(text)
+    if not isinstance(analysis, dict) or analysis.get("should_apply") not in _BY_SHOULD_APPLY:
+        raise ValueError("no should_apply of YES, CHECK or NO")
+    return analysis
+
+
+def write_analysis(folder: Path, analysis: dict) -> None:
+    (folder / ANALYSIS_FILENAME).write_text(json.dumps(analysis, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 def read_approval(folder: Path) -> Optional[str]:
@@ -109,6 +116,7 @@ __all__ = [
     "classify",
     "read_jd",
     "read_analysis",
+    "parse_analysis",
     "write_analysis",
     "read_approval",
     "write_approval",

@@ -19,7 +19,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Optional, Protocol
 
-from ..jdanalysis import JDAnalysis
 from ..ui import print_analysis
 from .jobfolder import read_analysis, read_jd
 from .terminal import END_OF_INPUT, Console, Keyboard, TaggedLog
@@ -67,7 +66,7 @@ def parse_answer(text: str) -> Optional[Answer]:
 class Reviewer(Protocol):
     """Shows one posting and returns what you decided."""
 
-    def review(self, jd_text: str, analysis: JDAnalysis) -> Answer: ...
+    def review(self, jd_text: str, analysis: dict) -> Answer: ...
 
 
 class TerminalReviewer:
@@ -77,7 +76,7 @@ class TerminalReviewer:
         self.keyboard = keyboard
         self.poll_seconds = poll_seconds
 
-    def review(self, jd_text: str, analysis: JDAnalysis) -> Answer:
+    def review(self, jd_text: str, analysis: dict) -> Answer:
         self.keyboard.discard_typed_ahead()
         print("\n" + "=" * 56, flush=True)
         print(jd_text.strip(), flush=True)

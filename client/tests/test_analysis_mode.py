@@ -34,7 +34,7 @@ def apis(api, monkeypatch):
 def test_json_goes_to_stdout_and_nothing_is_detected(posting, config, api, apis, tmp_path, capsys):
     assert analysis_mode.run(config, posting, tmp_path / "out") == 0
 
-    assert json.loads(capsys.readouterr().out) == analysis().model_dump(exclude_unset=True)
+    assert json.loads(capsys.readouterr().out) == analysis()
     assert api.calls == ["analyze"]
     assert api.seen_job == {"job_description.txt": JD_TEXT.encode()}
     assert not (tmp_path / "out").exists(), "json writes no folder"

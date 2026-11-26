@@ -32,7 +32,7 @@ class ByFirstLine(FakeApi):
     def analyze(self, pack, job, settings):
         self._record("analyze")
         company, should_apply = job["job_description.txt"].decode().split("\n", 1)[0].split("|")
-        return envelope(Analysed(analysis=analysis(company_name=company, should_apply=should_apply).model_dump()))
+        return envelope(Analysed(analysis=analysis(company_name=company, should_apply=should_apply)))
 
 
 class Approves:
@@ -42,7 +42,7 @@ class Approves:
         self.shown: list = []
 
     def review(self, jd_text, analysis):
-        self.shown.append(analysis.company_name)
+        self.shown.append(analysis["company_name"])
         return Answer("approve")
 
 

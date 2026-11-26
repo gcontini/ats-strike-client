@@ -9,16 +9,15 @@ copy is supported by doing nothing.
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 from datetime import date
 from importlib import resources
 from pathlib import Path
-from typing import Optional, Protocol
+from typing import Any, Optional, Protocol
 
 import openpyxl
-
-from .jdanalysis import JDAnalysis
 
 #: The empty spreadsheet shipped with the client, copied on first use.
 TEMPLATE_NAME = "applications.xlsx"
@@ -44,6 +43,7 @@ HEADERS = (
     "application status",
     "notes",
     "generator",
+    "jd_language",
     "webLink",
     "cv_path",
 )
@@ -60,13 +60,20 @@ def _plain(text: Optional[str]) -> str:
     return _HIGHLIGHT_MARKERS.sub("", text or "").strip()
 
 
+def _cell(value: Any) -> Any:
+    """A value for one cell: a scalar as it is, anything else as JSON."""
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    return json.dumps(value, ensure_ascii=False)
+
+
 class Tracker(Protocol):
     """Records a delivered job somewhere. Or not."""
 
     def record(
         self,
         job_dir: Path,
-        analysis: JDAnalysis,
+        analysis: dict,
         cv: Optional[Path] = None,
         generator: str = "",
     ) -> None: ...
@@ -78,7 +85,7 @@ class NullTracker:
     def record(
         self,
         job_dir: Path,
-        analysis: JDAnalysis,
+        analysis: dict,
         cv: Optional[Path] = None,
         generator: str = "",
     ) -> None:
@@ -94,22 +101,26 @@ class XlsxTracker:
     def record(
         self,
         job_dir: Path,
-        analysis: JDAnalysis,
+        analysis: dict,
         cv: Optional[Path] = None,
         generator: str = "",
     ) -> None:
         """``cv`` is the delivered PDF, or ``None`` when only a letter was written;
         ``generator`` says what wrote it (``<server name>|<server version>``)."""
-        values = {
-            "company_name": _plain(analysis.company_name),
-            "job_title": _plain(analysis.job_title),
-            "application_date": date.today().isoformat(),
-            "application status": STATUS_VALUES[0],
-            "notes": "",
-            "generator": generator,
-            "weblink": analysis.posting_url or "",
-            "cv_path": str(cv) if cv else "",
-        }
+        # Every column named like an analysis field takes its value; the rest are the client's.
+        values = {name: _cell(value) for name, value in analysis.items()}
+        values.update(
+            {
+                "company_name": _plain(analysis.get("company_name")),
+                "job_title": _plain(analysis.get("job_title")),
+                "application_date": date.today().isoformat(),
+                "application status": STATUS_VALUES[0],
+                "notes": "",
+                "generator": generator,
+                "weblink": analysis.get("posting_url") or "",
+                "cv_path": str(cv) if cv else "",
+            }
+        )
         self._ensure_file()
         self._append(values, job_dir.name)
 
@@ -122,7 +133,7 @@ class XlsxTracker:
         shutil.copy2(template, self.xlsx_path)
         print(f"  📊 created {self.xlsx_path} from {template.name}", flush=True)
 
-    def _append(self, values: dict[str, str], job_name: str) -> None:
+    def _append(self, values: dict[str, Any], job_name: str) -> None:
         wb = openpyxl.load_workbook(self.xlsx_path)
         ws = wb.active
 

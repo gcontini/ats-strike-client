@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import threading
 import time
 
@@ -27,7 +29,7 @@ class Scripted:
         self.shown: list = []
 
     def review(self, jd_text, analysis):
-        self.shown.append(analysis.company_name)
+        self.shown.append(analysis["company_name"])
         return self.answers.pop(0)
 
 
@@ -82,7 +84,7 @@ def test_a_pasted_url_approves_it_and_is_kept(processor, console):
     loop(processor, console, Scripted(Answer("approve", url="https://jobs.example/42"))).review_one(
         processor.approvals.get_nowait()
     )
-    assert read_analysis(folder).posting_url == "https://jobs.example/42"
+    assert read_analysis(folder)["posting_url"] == "https://jobs.example/42"
 
 
 def test_d_discards_it(processor, console, workspace):

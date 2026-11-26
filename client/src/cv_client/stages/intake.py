@@ -17,7 +17,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
 from ..api import CVError
-from ..jdanalysis import JDAnalysis
 from ..ui import Confirmer
 from .analysis import analyse
 from .calls import Calls
@@ -43,7 +42,7 @@ class Intake:
         self.confirmer = confirmer
         self.console = console
 
-    def take(self, text: str, label: str, analysis: Optional[JDAnalysis] = None) -> bool:
+    def take(self, text: str, label: str, analysis: Optional[dict] = None) -> bool:
         """A new posting: analysed (unless ``analysis`` is given), then asked
         about. ``False`` means you quit.
 

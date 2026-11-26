@@ -41,6 +41,7 @@ def test_seeds_the_spreadsheet_and_fills_a_row(tracker, tmp_path):
     assert row["application status"] == STATUS_VALUES[0] == "not applied"
     assert row["notes"] is None
     assert row["generator"] is None
+    assert row["jd_language"] is None, "an analysis without the field leaves the cell empty"
     assert row["weblink"] is None
     assert row["cv_path"] is None
 
@@ -54,14 +55,28 @@ def test_the_cv_path_is_recorded(tracker, tmp_path):
 def test_the_generator_is_recorded_between_notes_and_weblink(tracker, tmp_path):
     tracker.record(tmp_path / "job", analysis(), generator="v11|1.2.1")
     assert read_row(tracker.xlsx_path)["generator"] == "v11|1.2.1"
-    assert HEADERS[HEADERS.index("notes") + 1 : HEADERS.index("webLink")] == ("generator",)
+    assert HEADERS[HEADERS.index("notes") + 1] == "generator"
+
+
+def test_a_column_named_like_an_analysis_field_is_filled_and_jd_language_has_a_dropdown(tracker, tmp_path):
+    tracker.record(tmp_path / "job", analysis(jd_language="eng-ita"))
+    assert read_row(tracker.xlsx_path)["jd_language"] == "eng-ita"
+    assert HEADERS[HEADERS.index("generator") + 1] == "jd_language"
+    sheet = openpyxl.load_workbook(tracker.xlsx_path).active
+    (_, dropdown) = sheet.data_validations.dataValidation
+    assert dropdown.formula1.strip('"').split(",") == ["eng", "ita", "eng-ita", "unknown"]
+
+
+def test_an_analysis_without_the_field_leaves_the_cell_empty(tracker, tmp_path):
+    tracker.record(tmp_path / "job", analysis())
+    assert read_row(tracker.xlsx_path)["jd_language"] is None
 
 
 def test_skip_application_is_in_the_status_dropdown(tracker, tmp_path):
     assert "skip_application" in STATUS_VALUES
     tracker.record(tmp_path / "job", analysis())
     sheet = openpyxl.load_workbook(tracker.xlsx_path).active
-    (dropdown,) = sheet.data_validations.dataValidation
+    (dropdown, _) = sheet.data_validations.dataValidation
     assert dropdown.formula1.strip('"').split(",") == list(STATUS_VALUES)
 
 
@@ -114,9 +129,9 @@ def test_the_autofilter_grows_with_the_rows(tracker, tmp_path):
     tracker.record(tmp_path / "job", analysis())
     wb = openpyxl.load_workbook(tracker.xlsx_path)
     sheet = wb.active
-    assert sheet.auto_filter.ref == "A1:H500"
+    assert sheet.auto_filter.ref == "A1:I500"
     for row in range(3, 501):
         sheet.cell(row=row, column=3, value="2026-01-01")
     wb.save(tracker.xlsx_path)
     tracker.record(tmp_path / "job2", analysis())
-    assert openpyxl.load_workbook(tracker.xlsx_path).active.auto_filter.ref == "A1:H501"
+    assert openpyxl.load_workbook(tracker.xlsx_path).active.auto_filter.ref == "A1:I501"

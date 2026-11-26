@@ -13,7 +13,6 @@ told to store.
   files in a job folder.
 - ``api`` — the only module that knows HTTP; ``cvjob`` follows a CV session.
 - ``config`` / ``servers`` — cv.toml, and the server folders it lists.
-- ``jdanalysis`` — what the client reads of an analysis.
 - ``tracking`` — applications.xlsx.
 - ``joblog`` — log.log, including what each model call cost.
 """
@@ -30,7 +29,6 @@ __all__ = [
     "cli",
     "config",
     "cvjob",
-    "jdanalysis",
     "joblog",
     "modes",
     "servers",
