@@ -44,6 +44,7 @@ HEADERS = (
     "notes",
     "generator",
     "jd_language",
+    "experience",
     "webLink",
     "cv_path",
 )

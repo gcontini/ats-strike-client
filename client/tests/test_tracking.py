@@ -63,8 +63,17 @@ def test_a_column_named_like_an_analysis_field_is_filled_and_jd_language_has_a_d
     assert read_row(tracker.xlsx_path)["jd_language"] == "eng-ita"
     assert HEADERS[HEADERS.index("generator") + 1] == "jd_language"
     sheet = openpyxl.load_workbook(tracker.xlsx_path).active
-    (_, dropdown) = sheet.data_validations.dataValidation
+    (_, dropdown, _) = sheet.data_validations.dataValidation
     assert dropdown.formula1.strip('"').split(",") == ["eng", "ita", "eng-ita", "unknown"]
+
+
+def test_experience_follows_jd_language_and_has_a_dropdown(tracker, tmp_path):
+    tracker.record(tmp_path / "job", analysis(experience="sen"))
+    assert read_row(tracker.xlsx_path)["experience"] == "sen"
+    assert HEADERS[HEADERS.index("jd_language") + 1] == "experience"
+    sheet = openpyxl.load_workbook(tracker.xlsx_path).active
+    (_, _, dropdown) = sheet.data_validations.dataValidation
+    assert dropdown.formula1.strip('"').split(",") == ["jr", "mid", "sen", "exp"]
 
 
 def test_an_analysis_without_the_field_leaves_the_cell_empty(tracker, tmp_path):
@@ -76,7 +85,7 @@ def test_skip_application_is_in_the_status_dropdown(tracker, tmp_path):
     assert "skip_application" in STATUS_VALUES
     tracker.record(tmp_path / "job", analysis())
     sheet = openpyxl.load_workbook(tracker.xlsx_path).active
-    (dropdown, _) = sheet.data_validations.dataValidation
+    (dropdown, _, _) = sheet.data_validations.dataValidation
     assert dropdown.formula1.strip('"').split(",") == list(STATUS_VALUES)
 
 
@@ -129,9 +138,9 @@ def test_the_autofilter_grows_with_the_rows(tracker, tmp_path):
     tracker.record(tmp_path / "job", analysis())
     wb = openpyxl.load_workbook(tracker.xlsx_path)
     sheet = wb.active
-    assert sheet.auto_filter.ref == "A1:I500"
+    assert sheet.auto_filter.ref == "A1:J500"
     for row in range(3, 501):
         sheet.cell(row=row, column=3, value="2026-01-01")
     wb.save(tracker.xlsx_path)
     tracker.record(tmp_path / "job2", analysis())
-    assert openpyxl.load_workbook(tracker.xlsx_path).active.auto_filter.ref == "A1:I501"
+    assert openpyxl.load_workbook(tracker.xlsx_path).active.auto_filter.ref == "A1:J501"
