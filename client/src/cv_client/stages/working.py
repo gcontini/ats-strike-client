@@ -111,7 +111,9 @@ class WorkingProcessor:
         with self._lock:
             if self._seen_before(analysis, log):
                 return None
-            folder = self.workspace.new_job(str(analysis.get("company_name") or ""), str(analysis.get("job_title") or ""))
+            folder = self.workspace.new_job(
+                str(analysis.get("company_name") or ""), str(analysis.get("job_title") or "")
+            )
             shutil.copytree(source, folder, dirs_exist_ok=True)
         self._send(folder, log)
         return folder
@@ -301,7 +303,9 @@ class WorkingProcessor:
         with self._lock:
             if self._seen_before(analysis, log):
                 return None
-            folder = self.workspace.new_job(str(analysis.get("company_name") or ""), str(analysis.get("job_title") or ""))
+            folder = self.workspace.new_job(
+                str(analysis.get("company_name") or ""), str(analysis.get("job_title") or "")
+            )
             (folder / JD_FILENAME).write_text(jd_text, encoding="utf-8")
             write_analysis(folder, analysis)
         return folder

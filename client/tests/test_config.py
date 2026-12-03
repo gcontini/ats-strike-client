@@ -174,9 +174,7 @@ def test_a_bad_cover_letter_mode_is_refused(home):
 )
 def test_lanes_are_the_targets_and_the_default_when_it_writes_the_letter(home, letter, cv, selected, lanes):
     two_servers(home)
-    config = load_config(
-        selected=selected, default_needed=True, overrides={"cover_letter": letter, "generate_cv": cv}
-    )
+    config = load_config(selected=selected, default_needed=True, overrides={"cover_letter": letter, "generate_cv": cv})
     assert [s.name for s in config.lanes()] == lanes
 
 

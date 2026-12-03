@@ -341,8 +341,9 @@ copying a folder you drop back into `watch`.
 
 ## A CV that was interrupted
 
-A CV is a session on the server, named after the posting's text. While the CV
-is written the client follows it, printing each step and storing everything
+A CV is a session on the server, named after the posting's text. The session
+id is the SHA-256 of its `job_description.txt`, which the client sends as
+`X-Request-Id`. While the CV is written the client follows it, printing each step and storing everything
 the server sends — each step's result, each line it logs, what each model call
 cost, the total, the PDF; once everything is stored, the client tells the
 server, which deletes the session. Anything in between costs nothing:

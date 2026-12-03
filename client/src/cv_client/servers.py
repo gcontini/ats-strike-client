@@ -21,6 +21,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 
+
 class ConfigError(RuntimeError):
     """The configuration cannot produce a working client."""
 

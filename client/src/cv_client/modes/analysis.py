@@ -50,7 +50,11 @@ def run(config: Config, jd_file: Path, out: Path, *, output_format: str = "json"
         print(json.dumps(reply.analysis, indent=2, ensure_ascii=False), flush=True)
         return 0
     analysis = reply.analysis
-    staged = staged_job(Path(out).expanduser(), str(analysis.get("company_name") or "unknown"), str(analysis.get("job_title") or "unknown"))
+    staged = staged_job(
+        Path(out).expanduser(),
+        str(analysis.get("company_name") or "unknown"),
+        str(analysis.get("job_title") or "unknown"),
+    )
     (staged / JD_FILENAME).write_text(text, encoding="utf-8")
     write_analysis(staged, analysis)
     print(f"✅ {unstage(staged)}", flush=True)

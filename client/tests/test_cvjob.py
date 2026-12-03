@@ -66,7 +66,9 @@ def test_a_cv_that_could_not_be_stored_is_not_acknowledged(api, server):
 
 
 def test_a_failed_job_is_acknowledged_then_raised_with_its_cause(api, server):
-    api.session = api.session[:3] + [("error", Failure(http_status=504, error="provider_timeout [cv.cv]: the model endpoint failed: X"))]
+    api.session = api.session[:3] + [
+        ("error", Failure(http_status=504, error="provider_timeout [cv.cv]: the model endpoint failed: X"))
+    ]
     with pytest.raises(CVError) as failure:
         follow(api, server)
     assert failure.value.status == 504
