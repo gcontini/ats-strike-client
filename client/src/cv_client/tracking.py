@@ -45,9 +45,14 @@ HEADERS = (
     "generator",
     "jd_language",
     "experience",
+    "easy_apply",
     "webLink",
     "cv_path",
 )
+
+#: The sheet the rows go to. Not the active one: the file can be saved on any
+#: of its tabs (the weekly summary, say).
+SHEET_NAME = "applications"
 
 #: The column the row is keyed on: its first empty cell is the row to fill.
 DATE_COLUMN = "application_date"
@@ -136,7 +141,7 @@ class XlsxTracker:
 
     def _append(self, values: dict[str, Any], job_name: str) -> None:
         wb = openpyxl.load_workbook(self.xlsx_path)
-        ws = wb.active
+        ws = wb[SHEET_NAME]
 
         # The file's own header row is the schema (case-insensitive).
         headers = [str(c.value).strip() for c in ws[1]]
@@ -178,7 +183,7 @@ class XlsxTracker:
 
         # Verify the write by reloading the file.
         check = openpyxl.load_workbook(self.xlsx_path)
-        written = check.active.cell(row=target_row, column=date_col).value
+        written = check[SHEET_NAME].cell(row=target_row, column=date_col).value
         if written != values[DATE_COLUMN]:
             raise RuntimeError(f"verification failed: row {target_row} not found in {self.xlsx_path}")
         print(f"  📊 xlsx row {target_row} written for {job_name}", flush=True)

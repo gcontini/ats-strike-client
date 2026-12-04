@@ -42,6 +42,7 @@ def test_seeds_the_spreadsheet_and_fills_a_row(tracker, tmp_path):
     assert row["notes"] is None
     assert row["generator"] is None
     assert row["jd_language"] is None, "an analysis without the field leaves the cell empty"
+    assert row["easy_apply"] is None, "the job-agent's column, left empty"
     assert row["weblink"] is None
     assert row["cv_path"] is None
 
@@ -138,9 +139,35 @@ def test_the_autofilter_grows_with_the_rows(tracker, tmp_path):
     tracker.record(tmp_path / "job", analysis())
     wb = openpyxl.load_workbook(tracker.xlsx_path)
     sheet = wb.active
-    assert sheet.auto_filter.ref == "A1:J500"
+    assert sheet.auto_filter.ref == "A1:K500"
     for row in range(3, 501):
         sheet.cell(row=row, column=3, value="2026-01-01")
     wb.save(tracker.xlsx_path)
     tracker.record(tmp_path / "job2", analysis())
-    assert openpyxl.load_workbook(tracker.xlsx_path).active.auto_filter.ref == "A1:J501"
+    assert openpyxl.load_workbook(tracker.xlsx_path).active.auto_filter.ref == "A1:K501"
+
+
+def test_the_row_goes_to_the_applications_sheet_even_when_another_tab_is_active(tmp_path):
+    """The user's file is saved on whichever tab was last open; the weekly
+    summary tab, not the applications one, was active once and the row failed."""
+    path = tmp_path / "applications.xlsx"
+    wb = openpyxl.Workbook()
+    sheet = wb.active
+    sheet.title = "applications"
+    sheet.append(["company_name", "job_title", "application_date", "application status", "notes",
+                  "generator", "jd_language", "experience", "easy_apply", "webLink", "cv_path"])
+    weekly = wb.create_sheet("applications per week")
+    weekly.append(["week start", "week end", "applications", "got an interview"])
+    wb.active = 1
+    wb.save(path)
+
+    XlsxTracker(path).record(tmp_path / "job", analysis(posting_url="https://jobs.example/2"), generator="v2|2.0.7")
+
+    wb = openpyxl.load_workbook(path)
+    assert [c.value for c in wb["applications per week"][1]] == ["week start", "week end", "applications", "got an interview"]
+    row = [c.value for c in wb["applications"][2]]
+    assert row[0] == "Acme Corp"
+    assert row[5] == "v2|2.0.7"
+    assert row[8] is None, "easy_apply is the job-agent's column, left empty"
+    assert row[9] == "https://jobs.example/2"
+    assert row[10] is None
