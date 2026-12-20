@@ -6,8 +6,8 @@ happen under one lock, so a posting being filed never races one being
 delivered, and the same posting dropped twice is never written twice.
 
 The inbox hands it analysed postings and folders (:meth:`submit`,
-:meth:`submit_folder`), ``clipboard`` and ``submit`` the postings they are
-about to ask you about (:meth:`hold`), the approval loop your answers
+:meth:`submit_folder`), ``submit`` the posting it is about to ask you about
+(:meth:`hold`), the approval loop your answers
 (:meth:`approve`, :meth:`discard`, :meth:`requeue`), and each CV worker the
 folders it has finished (:meth:`finished`). Anything that has to wait goes on
 a queue: the approvals, or one CV queue per server (a lane); where it goes is
@@ -118,7 +118,7 @@ class WorkingProcessor:
         self._send(folder, log)
         return folder
 
-    # --- from clipboard and submit ------------------------------------------
+    # --- from submit --------------------------------------------------------
     def hold(self, jd_text: str, analysis: dict, log: TaggedLog) -> Optional[Path]:
         """A posting you are about to be asked about: its folder, marked
         ``PENDING`` and sent nowhere until you answer. ``None`` for one seen
@@ -261,6 +261,8 @@ class WorkingProcessor:
             log.step(f"🗑 {why}")
             self._file(folder, log, self.workspace.discard, "discarded")
         elif where == "approve":
+            # Marked, so working/ says which folders wait for you.
+            write_approval(folder, PENDING)
             if not self.ask:
                 log.step(f"⏸ {why}: waits in working/ for a run without --yes")
             elif self._closed.is_set():

@@ -113,29 +113,6 @@ def test_error_adds_no_timestamp(ws):
     assert failed.name == "Acme_Head_of_IT"
 
 
-def test_pending_separates_loose_files_from_job_folders(ws):
-    loose(ws)
-    ws.new_job("Acme", "Head of IT")
-    files, folders = ws.pending()
-    assert [f.name for f in folders] == ["Acme_Head_of_IT"]
-    assert len(files) == 1
-
-
-def test_pending_ignores_hidden_entries(ws):
-    """They are no run's leftovers, and resuming would never clear them: they
-    must not bring the question back at every start."""
-    loose(ws, ".DS_Store")
-    (ws.working / ".cache").mkdir()
-    assert ws.pending() == ([], [])
-
-
-def test_clean_empties_the_working_folder(ws):
-    loose(ws)
-    ws.new_job("Acme", "Head of IT")
-    assert ws.clean() == 2
-    assert ws.pending() == ([], [])
-
-
 @pytest.mark.parametrize(
     "raw, expected",
     [("Acme Corp.", "Acme_Corp"), ("  ", "unknown"), ("Head of IT / Ops", "Head_of_IT_Ops")],

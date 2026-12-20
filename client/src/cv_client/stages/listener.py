@@ -1,31 +1,27 @@
-"""``clipboard``'s main thread: every new posting asked about as it arrives.
+"""``clipboard``'s extra stage: each posting you copy, dropped into the inbox.
 
-Each posting is analysed and asked about here, one at a time; once you say
-yes its CV goes to the CV writer's thread and this goes straight back to the
-clipboard, so you read the next posting while the last one's CV is written.
-
-Leftovers still waiting for an answer are asked about first. Between
-postings it listens for ``q``, the gentle stop: the CV being written is
-finished, the ones still queued wait in ``working/`` for the next start.
+The clipboard is one more way to put a ``.txt`` into ``--in``; from there on
+everything is ``watch``'s. The free check comes first, so copying a password
+or a line of code never writes anything, anywhere.
 """
 
 from __future__ import annotations
 
-import queue
 import threading
+from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional, Protocol
+from typing import Optional, Protocol
 
-from .intake import Intake
-from .terminal import END_OF_INPUT, Console, Keyboard
+from cv_contracts import static_jd_guess
 
-if TYPE_CHECKING:
-    from .working import WorkingProcessor
+from ..workspace import free
+from .terminal import Console, TaggedLog
 
-#: How often the clipboard is read. Typing q is answered at once regardless.
+#: How often the source is read.
 POLL_SECONDS = 2.0
-
-IDLE_HINT = "watching the clipboard. q = let the CV being written finish, then quit; Ctrl-C = stop now"
+#: What a copied posting is called in the inbox: in the order it was copied,
+#: and never the name of an earlier one filed under ``error/`` the same day.
+NAME_FORMAT = "clipboard-%y-%m-%d-%H-%M-%S.txt"
 
 
 class JDSource(Protocol):
@@ -36,58 +32,38 @@ class JDSource(Protocol):
         ...
 
 
-class Listener:
-    """Asks about each posting as it arrives, until you quit."""
+class Feed:
+    """Writes each new posting from a source into the inbox, until stopped."""
 
-    def __init__(
-        self,
-        source: JDSource,
-        intake: Intake,
-        working: "WorkingProcessor",
-        keyboard: Keyboard,
-        console: Console,
-        *,
-        assume_yes: bool = False,
-        poll_seconds: float = POLL_SECONDS,
-    ) -> None:
+    def __init__(self, source: JDSource, inbox: Path, console: Console, *, poll_seconds: float = POLL_SECONDS) -> None:
         self.source = source
-        self.intake = intake
-        self.working = working
-        self.keyboard = keyboard
+        self.inbox = Path(inbox)
         self.console = console
-        #: --yes: an unattended run may have no keyboard at all.
-        self.assume_yes = assume_yes
         self.poll_seconds = poll_seconds
 
     def run(self, stop: threading.Event) -> None:
-        """Returns when you quit, or when something else stopped the watcher."""
         while not stop.is_set():
-            folder = self._leftover()
-            if folder is not None:
-                if not self.intake.review(folder):
-                    return
-                continue
             text = self.source.poll()
             if text is not None:
-                if not self.intake.take(text, "clipboard"):
-                    return
-                continue
-            line = self.keyboard.get(self.poll_seconds)
-            if not line:
-                continue
-            if line == END_OF_INPUT:
-                if self.assume_yes:
-                    continue
-                return  # nobody left to answer
-            if line.lower() in ("q", "quit"):
-                return
-            self.console.say(IDLE_HINT)
+                self.take(text)
+            stop.wait(self.poll_seconds)
 
-    def _leftover(self) -> Optional[Path]:
-        try:
-            return self.working.approvals.get_nowait()
-        except queue.Empty:
+    def busy(self) -> Optional[str]:
+        return None  # a write is never left half-done
+
+    def take(self, text: str) -> Optional[Path]:
+        """One copied text: the file it became in the inbox, or ``None``."""
+        log = TaggedLog(self.console, "clipboard")
+        if not static_jd_guess(text):
+            log.step(f"✗ not a job description ({len(text)} chars, nothing kept)")
             return None
+        target = free(self.inbox / datetime.now().strftime(NAME_FORMAT))
+        # Hidden while it is written: the inbox skips names starting with ".".
+        staged = target.with_name(f".{target.name}")
+        staged.write_text(text, encoding="utf-8")
+        staged.rename(target)
+        log.step(f"📋 copied into {target.name}")
+        return target
 
 
-__all__ = ["JDSource", "Listener", "POLL_SECONDS"]
+__all__ = ["JDSource", "Feed", "POLL_SECONDS"]

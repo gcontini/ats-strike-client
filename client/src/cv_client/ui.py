@@ -1,8 +1,8 @@
 """Everything the person sees and answers.
 
 Kept behind :class:`Confirmer` so the decision to spend tokens has one
-implementation for a terminal and one for ``--yes``, and so ``clipboard`` and
-``submit`` can be tested without one.
+implementation for a terminal and one for ``--yes``, and so ``submit`` can be
+tested without one.
 """
 
 from __future__ import annotations
@@ -43,8 +43,7 @@ class PromptConfirmer:
     """Asks on the terminal, and takes the posting URL while it is there.
 
     Answers come from the :class:`~.stages.terminal.Keyboard`, not
-    ``input()``: ``clipboard`` also listens for ``q`` while nothing is being
-    asked, and stdin can have only one reader.
+    ``input()``: stdin can have only one reader.
     """
 
     def __init__(self, keyboard: Keyboard, *, poll_seconds: float = 0.5) -> None:
@@ -91,23 +90,6 @@ class AutoConfirmer:
         return Decision(submit=True, url=analysis.get("posting_url"))
 
 
-def ask_recovery(files: int, folders: int) -> str:
-    """``working/`` is not empty at startup: clean it or resume it."""
-    print(f"\n⚠ working/ still holds {files} file(s) and {folders} job folder(s) from a previous run.", flush=True)
-    print("  r = resume them, c = clean them out, q = quit", flush=True)
-    while True:
-        try:
-            answer = (input("> ").strip() or "").lower()
-        except EOFError:
-            return "quit"
-        if answer in ("r", "resume"):
-            return "resume"
-        if answer in ("c", "clean"):
-            return "clean"
-        if answer in ("q", "quit"):
-            return "quit"
-
-
 def fail(message: str, code: int = 1) -> None:
     """Report a fatal problem the way a CLI should: stderr, non-zero exit."""
     print(f"✗ {message}", file=sys.stderr, flush=True)
@@ -125,7 +107,6 @@ __all__ = [
     "PromptConfirmer",
     "AutoConfirmer",
     "print_analysis",
-    "ask_recovery",
     "fail",
     "warn",
 ]

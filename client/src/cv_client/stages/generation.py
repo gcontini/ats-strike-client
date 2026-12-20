@@ -9,7 +9,7 @@ server also writes the cover letter.
 Each server is a lane with a queue of its own, and :class:`GenerationWorker`
 is the loop around one lane: take the next folder, write it, and tell the
 :class:`~.working.WorkingProcessor`, which delivers the folder once every lane
-has finished it. ``watch`` and ``clipboard`` run one per lane, each on a
+has finished it. ``watch`` runs one per lane, each on a
 thread of its own; ``submit`` drains them one after the other and waits.
 """
 

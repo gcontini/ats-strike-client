@@ -1,6 +1,6 @@
 """``cv submit`` — one file, one CV, then exit.
 
-The same steps as ``clipboard`` — analysed, asked about, written — but the CVs
+Analysed, asked about whatever its ``should_apply`` says, written — the CVs
 are written right here, one server after the other, and the command returns
 once the folder is filed. Whatever an
 earlier run left in ``working/`` is not touched: a one-off run must not start

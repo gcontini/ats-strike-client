@@ -15,7 +15,6 @@ from typing import List, Optional, Sequence
 from . import __version__
 from .config import COVER_LETTER_MODES, ConfigError, load_config, server_names
 from .modes import analysis as analysis_mode
-from .modes import clipboard as clipboard_mode
 from .modes import render as render_mode
 from .modes import reset as reset_mode
 from .modes import version as version_mode
@@ -34,8 +33,8 @@ files:
   get. The default_server named in cv.toml analyses each posting and writes
   the cover letter.
 
-  --out defaults to the current folder, and watch's --in defaults to
-  ./incoming (created if missing). analysis --out defaults to
+  --out defaults to the current folder, and the --in of watch and clipboard
+  to ./incoming (created if missing). analysis --out defaults to
   <data-dir>/incoming, where watch picks its folders up.
 
 servers:
@@ -157,22 +156,23 @@ def build_parser(names: Sequence[str] = (), default: Optional[str] = None) -> ar
         add_new_flag(sub)
         add_servers_flag(sub, servers)
 
-    clip = modes.add_parser("clipboard", help="Watch the clipboard for postings.", parents=[common])
-    add_job_flags(clip)
-
-    watch = modes.add_parser("watch", help="Watch a folder for postings.", parents=[common])
-    watch.add_argument(
-        "--in",
-        dest="inbox",
-        type=Path,
-        help="Folder to watch for job description files. Default: ./incoming (created if missing).",
-    )
-    add_job_flags(
-        watch,
-        yes_help="Never ask: YES postings get a CV, NO postings are "
-        "discarded, CHECK postings wait in working/ for a run "
-        "without --yes.",
-    )
+    for name, help_text in (
+        ("clipboard", "Watch the clipboard and a folder for postings."),
+        ("watch", "Watch a folder for postings."),
+    ):
+        watcher = modes.add_parser(name, help=help_text, parents=[common])
+        watcher.add_argument(
+            "--in",
+            dest="inbox",
+            type=Path,
+            help="Folder to watch for job description files. Default: ./incoming (created if missing).",
+        )
+        add_job_flags(
+            watcher,
+            yes_help="Never ask: YES postings get a CV, NO postings are "
+            "discarded, CHECK postings wait in working/ for a run "
+            "without --yes.",
+        )
 
     submit = modes.add_parser("submit", help="Process one job description file.", parents=[common])
     submit.add_argument("jd_file", type=Path, help="The job description to process.")
@@ -287,10 +287,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         common = {"assume_yes": args.yes, "track": not args.no_xlsx, "new": args.new}
         out = args.out or Path.cwd()
-        if args.mode == "clipboard":
-            return clipboard_mode.run(config, out, **common)
-        if args.mode == "watch":
-            return watch_mode.run(config, args.inbox, out, **common)
+        if args.mode in ("clipboard", "watch"):
+            return watch_mode.run(config, args.inbox, out, clipboard=args.mode == "clipboard", **common)
         return submit_mode.run(config, args.jd_file, out, analysis=args.analysis, **common)
     except ConfigError as exc:
         fail(str(exc))

@@ -2,7 +2,8 @@
 
 The stages live in :mod:`cv_client.stages`. This checks the folders, builds
 the stages — the inbox on the default server, one CV writer per server — and
-runs them.
+runs them. ``cv clipboard`` is the same run with one more stage: each posting
+you copy is dropped into the inbox (:mod:`cv_client.stages.listener`).
 """
 
 from __future__ import annotations
@@ -13,9 +14,11 @@ from pathlib import Path
 from typing import Optional
 
 from ..config import Config
+from ..sources.clipboard import NO_CLIPBOARD_HINT, ClipboardSource, clipboard_error
 from ..stages.approval import HumanApproval, TerminalReviewer
 from ..stages.generation import CvWriter, GenerationWorker
 from ..stages.inbox import InputProcessor
+from ..stages.listener import Feed
 from ..stages.terminal import Console, Keyboard
 from ..stages.watcher import Watcher
 from ..stages.working import WorkingProcessor
@@ -26,8 +29,19 @@ from . import connect
 
 
 def run(
-    config: Config, inbox: Optional[Path], out: Path, *, assume_yes: bool = False, track: bool = True, new: bool = False
+    config: Config,
+    inbox: Optional[Path],
+    out: Path,
+    *,
+    clipboard: bool = False,
+    assume_yes: bool = False,
+    track: bool = True,
+    new: bool = False,
 ) -> int:
+    if clipboard:
+        problem = clipboard_error()
+        if problem:
+            fail(f"{problem}\n{NO_CLIPBOARD_HINT}")
     if inbox is None:
         inbox = Path.cwd() / "incoming"
         warn(f"no --in given, watching {inbox}")
@@ -53,11 +67,14 @@ def run(
     keyboard = Keyboard(sys.stdin)
     approval = HumanApproval(working, TerminalReviewer(keyboard), keyboard, console, ask=ask)
     background = {"inbox": InputProcessor(inbox, calls[config.default.name], working, console)}
+    if clipboard:
+        background["clipboard"] = Feed(ClipboardSource(), inbox, console)
     for server in config.lanes():
         background[f"cv-{server.name}"] = GenerationWorker(working, writer, console, server)
     watcher = Watcher(working, approval.run, background, keyboard, console)
 
-    print(f"👀 watching {inbox}. Output: {workspace.root}", flush=True)
+    watched = f"the clipboard and {inbox}" if clipboard else str(inbox)
+    print(f"👀 watching {watched}. Output: {workspace.root}", flush=True)
     print(
         "   Drop postings (.txt) or analysed job folders in. "
         "q = let the running work finish, then quit. Ctrl-C = stop now.",

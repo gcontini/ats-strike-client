@@ -1,4 +1,4 @@
-"""A posting you hand over yourself — the clipboard, or ``cv submit``.
+"""A posting you hand over yourself with ``cv submit``.
 
 Analysed, then asked about before anything is spent on it, whatever its
 ``should_apply`` says: you answer every one. Its folder waits in ``working/``

@@ -34,7 +34,7 @@ import shutil
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 
 from cv_contracts import StoreItem
 
@@ -96,6 +96,18 @@ def _clear(path: Path) -> None:
         shutil.rmtree(path)
     else:
         path.unlink(missing_ok=True)
+
+
+def free(target: Path) -> Path:
+    """A path that does not exist yet: never overwrite a previous run."""
+    if not target.exists():
+        return target
+    stem, suffix = target.stem, target.suffix
+    for n in range(2, 1000):
+        candidate = target.with_name(f"{stem}_{n}{suffix}")
+        if not candidate.exists():
+            return candidate
+    raise FileExistsError(f"cannot find a free name near {target}")
 
 
 def store_cache(server: Server, item: StoreItem) -> Optional[Path]:
@@ -247,7 +259,7 @@ class Workspace:
         A folder of the same name is left alone and this one gets a ``_2``
         suffix: that name can belong to a job whose CV is still being written.
         """
-        job = self._free(self.working / job_name(company, title))
+        job = free(self.working / job_name(company, title))
         job.mkdir(parents=True)
         return job
 
@@ -282,47 +294,12 @@ class Workspace:
         """Every analysed job still in flight: ``working/<job>``."""
         return sorted(p.parent for p in self.working.glob(f"*/{ANALYSIS_FILENAME}"))
 
-    # --- recovery -----------------------------------------------------------
-    def pending(self) -> Tuple[List[Path], List[Path]]:
-        """What is left in ``working/``: loose files and job folders.
-
-        A folder was analysed but never finished, and resumes where its own
-        files say; a loose file cannot be resumed (only older clients left
-        them) and goes to ``error/``. Hidden entries are not a run's leftovers.
-        """
-        if not self.working.is_dir():
-            return [], []
-        entries = [e for e in sorted(self.working.iterdir()) if not e.name.startswith(".")]
-        return ([e for e in entries if e.is_file()], [e for e in entries if e.is_dir()])
-
-    def clean(self) -> int:
-        """Empty ``working/``. Returns how many entries were removed."""
-        files, folders = self.pending()
-        for entry in files + folders:
-            if entry.is_dir():
-                shutil.rmtree(entry, ignore_errors=True)
-            else:
-                entry.unlink(missing_ok=True)
-        return len(files) + len(folders)
-
     # --- helpers ------------------------------------------------------------
     def _move_into(self, entry: Path, parent: Path) -> Path:
         parent.mkdir(parents=True, exist_ok=True)
-        target = self._free(parent / entry.name)
+        target = free(parent / entry.name)
         shutil.move(str(entry), str(target))
         return target
-
-    @staticmethod
-    def _free(target: Path) -> Path:
-        """A path that does not exist yet: never overwrite a previous run."""
-        if not target.exists():
-            return target
-        stem, suffix = target.stem, target.suffix
-        for n in range(2, 1000):
-            candidate = target.with_name(f"{stem}_{n}{suffix}")
-            if not candidate.exists():
-                return candidate
-        raise FileExistsError(f"cannot find a free name near {target}")
 
 
 __all__ = [
@@ -332,6 +309,7 @@ __all__ = [
     "store_cache",
     "sanitize_name",
     "job_name",
+    "free",
     "staged_job",
     "unstage",
     "day",

@@ -1,6 +1,6 @@
 """One server, its calls, and what to keep of them.
 
-The inbox, the clipboard and the CV writers all call servers, and "a failure
+The inbox, ``submit`` and the CV writers all call servers, and "a failure
 goes into the job's log with the request it belongs to" is one decision in
 one place. So is "a reply's log lines go into the job's log, under the
 server's name", for the replies that have no job folder yet to store into.

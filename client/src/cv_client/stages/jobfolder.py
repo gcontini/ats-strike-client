@@ -6,8 +6,8 @@ say. That rule is :func:`route`, and it is pure: what the folder holds in,
 where it goes out. :func:`classify` only reads the folder for it.
 
 The one file this package adds to a job folder is ``approval_status.txt``: what
-you decided about a posting that needed you — or ``PENDING``, for one that
-``clipboard`` or ``submit`` is asking you about and nobody has answered yet.
+you decided about a posting that needed you — or ``PENDING``, for one waiting
+in ``working/`` for an answer nobody has given yet.
 Everything else — ``job_description.txt``, ``analysis.json``, the CV files, ``log.log`` —
 is what the rest of the client already writes.
 

@@ -35,7 +35,7 @@ flowchart TD
 
 | Mode | Asks before spending | Detects + analyses | Writes the folder tree | Spreadsheet | Cover letter |
 |---|---|---|---|---|---|
-| `clipboard` | yes (or `--yes`) | yes | yes | yes | optional |
+| `clipboard` | CHECK postings only (none with `--yes`) | yes | yes | yes | optional |
 | `watch` | CHECK postings only (none with `--yes`) | yes | yes | yes | optional |
 | `submit` | yes (or `--yes`) | yes | yes | yes | optional |
 | `submit-raw` | **no** | no | no | no | no |
@@ -51,38 +51,23 @@ flowchart TD
 cv clipboard --out ~/applications
 ```
 
-Watches the clipboard. When you copy something that looks like a posting, it
-checks with the server, analyses it, prints the analysis and asks — every
-posting, whatever its `should_apply` says:
+`watch`, with the clipboard as a second way in. When you copy something that
+looks like a posting, it is saved into `--in` (`./incoming` by default) as
+`clipboard-<date-time>.txt`, and from there it goes exactly as a file dropped
+into `watch` does — the four stages below. `should_apply` YES gets its CV
+without a question, CHECK waits for you, NO is put aside. Everything under
+`watch` holds here too: the questions and answers, `q`, `--yes`, and the
+*Startup* table, so what an earlier run left in `working/` is picked up by
+itself. Files dropped into `--in` are read as well.
 
-```text
-Paste the posting URL to submit, y = submit without link, n/s = skip, q = quit
-> https://jobs.example.com/12345
-```
+What you copy goes through the free local check first: text that does not look
+like a posting — a password, a line of code — is never written anywhere, and
+nothing is sent. Text that passes it is written into `--in`, so one the server
+then rejects lands in `error/` with a `.log`, like any other file.
 
-- `y`, or the posting URL: its CV is queued and the clipboard is watched
-  again at once. CVs are written in the background, one at a time per server,
-  while you read the next posting; their lines are tagged with the job's
-  folder name (`[Acme_Corp_Head_of_IT] …`) and held back while a question is
-  on screen.
-  The URL is stored in `analysis.json` and goes to the spreadsheet.
-- `n` or `s`: it is filed under `discarded/`.
-- `q`: clipboard mode stops. The posting stays in `working/`, marked
-  `PENDING` in its `approval_status.txt`, and is asked about again at the
-  next start — never decided by its `should_apply`.
-
-**Stopping.** `q` also works while nothing is being asked: the CV being
-written is finished, and the approved ones still queued wait in `working/`
-for the next start. Ctrl-C stops at once.
-
-**Startup.** Anything left in `working/` by a previous run is offered back to
-you first: *resume*, *clean* or *quit*. Resume sends each folder where its own
-files say — the table under `watch`'s *Startup*: approved ones go straight to
-the CV writer, and the ones still waiting for an answer are asked about
-before anything new is read.
-
-With `--yes` nothing is asked: every posting is submitted, and so is every
-leftover waiting for an answer.
+The URL is not asked for. You can paste it when a CHECK posting is shown to
+you; a YES posting reaches the spreadsheet with a URL only if the analysis
+found one in the text you copied.
 
 On Linux the clipboard needs a helper — `apt install xclip` (X11) or
 `wl-clipboard` (Wayland) — and a reachable `DISPLAY`/`WAYLAND_DISPLAY`. The
@@ -104,7 +89,7 @@ while you read the next posting.
 ```mermaid
 flowchart LR
     IN["<b>1 · analysis</b><br/>--in"] -->|"YES"| GEN["<b>3 · waiting for the CV</b><br/>working/"]
-    IN -->|"CHECK"| ASK["<b>2 · waiting for you</b><br/>working/"]
+    IN -->|"CHECK"| ASK["<b>2 · waiting for you</b><br/>working/ · PENDING"]
     IN -->|"NO"| DISC["discarded/"]
     IN -->|"not a posting,<br/>or a call failed"| ERR["error/"]
     ASK -->|"y"| GEN
@@ -149,8 +134,7 @@ y = write the CV (or paste the posting URL), n/d = discard, s = skip, q = quit
 - `s`: it is asked again after the others.
 
 Your answer is kept in the folder as `approval_status.txt` — `APPROVED` or
-`DISCARDED` (`clipboard` and `submit` also write `PENDING` while they wait for
-yours). Anything typed before a posting was on screen is thrown away, so
+`DISCARDED`. While it waits for you in `working/` it says `PENDING`. Anything typed before a posting was on screen is thrown away, so
 a stray `y` never approves one you have not read, and what the inbox and the
 CV writer print is held back until you have answered.
 
@@ -160,7 +144,8 @@ are finished, then the watcher exits. Ctrl-C stops at once; the next start
 picks up whatever was running, and a posting still in `--in` is read again.
 
 **`--yes`** asks nothing: YES postings get their CV, NO postings are
-discarded, and CHECK postings wait in `working/` for a run without `--yes`.
+discarded, and CHECK postings wait in `working/`, marked `PENDING`, for a run
+without `--yes`.
 
 **Startup.** Whatever an earlier run left in `working/` goes where its own
 files say, before anything new is read. The rules are tried in this order:
@@ -168,7 +153,7 @@ files say, before anything new is read. The rules are tried in this order:
 | The folder holds | It goes to |
 |---|---|
 | no `job_description.txt`, or no valid `analysis.json` | `error/` |
-| no `approval_status.txt` | by `should_apply`: YES to the CV queue, CHECK to you, NO to `discarded/` |
+| no `approval_status.txt` | by `should_apply`: YES to the CV queue, CHECK to you (marked `PENDING`), NO to `discarded/` |
 | `approval_status.txt` saying `APPROVED` | the CV queue |
 | `approval_status.txt` saying `DISCARDED` | `discarded/` |
 | `approval_status.txt` saying `PENDING` | you: asked about again, whatever `should_apply` says |
@@ -193,8 +178,8 @@ folder as `--out`, and the watcher has to be allowed to delete from it.
 cv submit posting.txt --out ~/applications --yes
 ```
 
-The same steps as `clipboard`, for a single file: analysed, asked about
-(unless `--yes`), and the CVs written right there, one server after the
+One file: analysed, asked about whatever its `should_apply` says (unless
+`--yes`), and the CVs written right there, one server after the
 other — the command returns once the folder is filed. No recovery prompt: a one-off run must not start by asking about
 someone else's leftovers. The file you name is **read**, never moved — unlike
 `watch`, which empties the folder it watches. `q` at the question leaves the
@@ -329,7 +314,7 @@ The check runs as soon as a posting is analysed, before you are asked, in
 every mode. A posting already applied to, discarded or still in flight prints
 `already applied`, `already discarded` or `already in progress` with the
 earlier folder, and is dropped: nothing is asked and nothing is written. The
-mode carries on: the clipboard keeps waiting, `submit` exits. In `watch`, a
+mode carries on: `watch` and `clipboard` keep waiting, `submit` exits. In `watch` and `clipboard`, a
 posting with a `JOB_POSTING: <url>` line is checked by that URL before
 anything is sent, LinkedIn ids included: one already known is deleted from the
 inbox with the same message, and costs no call at all.
@@ -379,13 +364,13 @@ A session nobody came back for is kept for a day (the server's
 | `--server_ver NAME` | clipboard, watch, submit, reset | A `[servers.<name>]` section of `cv.toml`. Repeatable: each one named writes its own CV (or is reset). Default: the default server. `--server-ver` is the same flag. |
 | `--server_ver NAME` | analysis, render, submit-raw | Once: the server to use instead of the default. |
 | `--out DIR` | clipboard, watch, submit | The output folder (`working/`, `error/`, `discarded/`, `CV/`). Default: the current folder. |
-| `--in DIR` | watch | The folder to watch. Default: `./incoming`, created if missing. |
+| `--in DIR` | watch, clipboard | The folder to watch; `clipboard` saves what you copy into it. Default: `./incoming`, created if missing. |
 | `--in FILE` | analysis | The posting to analyse. Required. |
 | `--output-format json\|folder` | analysis | `json`: print the analysis on stdout. `folder`: write `<Company>_<Title>/` with `job_description.txt` and `analysis.json` into `--out`, replacing one of the same name. Default `json`. |
 | `--out DIR` | analysis | Where `--output-format folder` writes. Default: `<data-dir>/incoming`, created if missing. |
 | `--cover-letter no\|yes` | clipboard, watch, submit | Also write a cover letter. The default server writes it. Default `no`. |
 | `--generate-cv yes\|no` | clipboard, watch, submit | Write the CV. Default `yes`. With `no`, `--cover-letter yes` writes only the letter; otherwise approved postings wait in `working/` with their analysis, for a later run. |
-| `--yes` | clipboard, watch, submit | Submit every valid posting without asking. Unattended runs spend tokens on their own. A posting already applied to, discarded or in flight is skipped, still without asking. In `watch` it only stops the questions: YES postings get their CV, NO postings are discarded, CHECK postings wait in `working/` for a run without `--yes`. |
+| `--yes` | clipboard, watch, submit | Never ask. Unattended runs spend tokens on their own. A posting already applied to, discarded or in flight is skipped, still without asking. In `submit` the posting is submitted. In `watch` and `clipboard` it only stops the questions: YES postings get their CV, NO postings are discarded, CHECK postings wait in `working/`, marked `PENDING`, for a run without `--yes`. |
 | `--no-xlsx` | clipboard, watch, submit | Do not record delivered CVs in the spreadsheet. |
 | `--new` | clipboard, watch, submit, submit-raw | Write each CV again even when the server still has a run for the same posting, which is otherwise replayed. Refused while that run is still being written. |
 | `-o FILE` | submit-raw | Write one output here: `.pdf`, `.json` or `.tex`. Repeatable. |
@@ -620,10 +605,10 @@ the client has saved the files, or for a day at most, and keeps nothing else.
 | `--server_ver v20: no such server` | The name is a `[servers.<name>]` section of `cv.toml`. |
 | `no clipboard here: neither DISPLAY nor WAYLAND_DISPLAY…` | Install `xclip` or `wl-clipboard`, or use `watch`. |
 | `429` / `all job slots are busy` | The server is at capacity. Try again shortly. |
-| `[clipboard] ✗ not a job description (412 chars, nothing sent)` | What you copied is a fragment. Nothing was sent anywhere. |
+| `[clipboard] ✗ not a job description (412 chars, nothing kept)` | What you copied is a fragment. Nothing was written or sent anywhere. |
 | A posting you wanted lands in `error/` | Read the `.log` beside it. A wrong "not a job description" verdict usually means the copy grabbed only part of the page. |
 | A folder you dropped lands in `error/` | It needs `job_description.txt` and a valid `analysis.json`. The `log.log` inside it says which was missing. |
 | You need more than the error line | Its `log.log` has every line each server logged for the job, under the server's name. Beyond that, the server's own log has it under the request id the error names. |
-| `working/` is not empty | A previous run stopped mid-job, a CV was still queued when you pressed `q`, or a posting waits for your answer (CHECK, or `PENDING`). `watch` picks everything up by itself at startup (see its *Startup* table); `clipboard` offers to resume or clean. |
+| `working/` is not empty | A previous run stopped mid-job, a CV was still queued when you pressed `q`, or a posting waits for your answer (its `approval_status.txt` says `PENDING`). `watch` and `clipboard` pick everything up by themselves at startup (see the *Startup* table). |
 | The client died but the job was running | Run the same posting again: the server replays the run instead of writing a new CV. `--new` writes it again. |
 | `this posting's CV is still being written on the server` | `--new` cannot drop a run that is still going. Run without it to follow that run, or wait until it has finished. |

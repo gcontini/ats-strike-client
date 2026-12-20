@@ -2,9 +2,9 @@
 
 Recovery first, synchronously: whatever an earlier run left in ``working/``
 is sent on before anything new is read. Then the background stages run on
-threads of their own — the inbox and the CV writer for ``watch``, the CV
-writer alone for ``clipboard`` — and the part that asks you runs here, on the
-main thread, so Ctrl-C lands where it can stop everything.
+threads of their own — the inbox, the CV writers, and for ``clipboard`` the
+clipboard — and the part that asks you runs here, on the main thread, so
+Ctrl-C lands where it can stop everything.
 
 ``q`` stops gently: nothing new is queued, each background stage finishes
 the posting in hand, and all of them are waited for. Ctrl-C is not handled

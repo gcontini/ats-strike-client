@@ -3,8 +3,7 @@
 The free structural check comes first, so copying a password or a line of code
 never reaches the network; deciding whether plausible text really is a posting
 is the server's job — the default server's, which analyses every posting
-whatever server writes its CV. The inbox, the clipboard and ``submit`` all
-start here.
+whatever server writes its CV. The inbox and ``submit`` both start here.
 """
 
 from __future__ import annotations

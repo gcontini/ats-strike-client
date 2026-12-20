@@ -100,7 +100,7 @@ def test_q_leaves_the_posting_as_it_was(processor, console):
     approval = loop(processor, console, Scripted(Answer("quit")))
 
     assert approval.review_one(processor.approvals.get_nowait()) is False
-    assert not (folder / "approval_status.txt").exists()
+    assert (folder / "approval_status.txt").read_text().strip() == "PENDING"
     assert processor.generations["v11"].empty()
 
 

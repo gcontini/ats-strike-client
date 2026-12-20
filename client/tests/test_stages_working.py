@@ -73,10 +73,11 @@ def test_yes_is_queued_for_its_cv_and_marks_nothing(processor, workspace):
     assert processor.approvals.empty()
 
 
-def test_check_waits_for_you(processor):
+def test_check_waits_for_you_marked_pending(processor):
     folder = submit(processor, should_apply="CHECK")
     assert queued(processor.approvals) == [folder]
     assert processor.generations["v11"].empty()
+    assert (folder / "approval_status.txt").read_text().strip() == "PENDING"
 
 
 def test_with_yes_check_waits_in_working_and_is_not_queued(workspace, writer, console):
@@ -86,6 +87,7 @@ def test_with_yes_check_waits_in_working_and_is_not_queued(workspace, writer, co
     assert folder.is_dir()
     assert processor.approvals.empty() and processor.generations["v11"].empty()
     assert "waits in working/" in (folder / "log.log").read_text()
+    assert (folder / "approval_status.txt").read_text().strip() == "PENDING"
 
 
 def test_the_log_keeps_what_the_inbox_did(processor, console):
@@ -183,7 +185,7 @@ def test_after_close_nothing_is_queued_but_everything_is_kept(processor, workspa
     assert workspace.working_jobs() == [yes, check]
 
 
-# --- a posting you are asked about (clipboard, submit) ------------------------------
+# --- a posting you are asked about (submit) ------------------------------------------
 def hold(processor, **fields):
     return processor.hold(JD_TEXT, analysis(**fields), TaggedLog(processor.console, "clipboard"))
 
@@ -241,6 +243,7 @@ def test_recovery_follows_the_table(processor, workspace, api):
 
     assert queued(processor.generations["v11"]) == [yes, approved]
     assert queued(processor.approvals) == [check]
+    assert (check / "approval_status.txt").read_text().strip() == "PENDING", "an unmarked CHECK gets marked"
     assert sorted(p.name for p in workspace.discarded.glob("*/*")) == ["D_no", "F_discarded"]
     errors = [p.name for p in workspace.error.glob("*/*")]
     assert sorted(errors) == ["26-09-28-16-13-16_jd.txt", "26-09-28-16-13-16_jd.txt.log", "A_no_analysis", "G_odd"], (

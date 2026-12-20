@@ -90,18 +90,13 @@ and delete it. The full rules are in
 cv clipboard --out ~/applications
 ```
 
-Watches the clipboard. When you copy something that looks like a posting it
-checks with the server, analyses it, prints the analysis and asks:
-
-```
-Paste the posting URL to submit, y = submit without link, n/s = skip, q = quit
-> https://jobs.example.com/12345
-```
-
-Once you say yes, its CV is written in the background — by each server
-`--server_ver` names, else the default — and the clipboard is watched again
-at once: you read the next posting while the last one's CV is written. `n`/`s` files the posting under `discarded/`; `q` lets the CV being written finish, then quits; Ctrl+C stops at
-once. 
+`watch`, with the clipboard as a second way in. When you copy something that
+looks like a posting, it is saved into `--in` (`./incoming` by default) as
+`clipboard-<date-time>.txt`. From there it goes exactly as a file you dropped
+into `watch` would: YES gets its CV without a question, CHECK is shown to you,
+NO goes to `discarded/`. Text that does not look like a posting is never
+written anywhere. Files dropped into `--in` are read too, and whatever a
+previous run left in `working/` is picked up by itself at startup.
 
 On Linux the clipboard needs a helper: `apt install xclip` (X11) or
 `wl-clipboard` (Wayland). On Windows and macOS it works as-is.
@@ -131,8 +126,8 @@ without it. The full rules are in [`doc/client.md`](../doc/client.md).
 cv submit posting.txt --out ~/applications --yes
 ```
 
-The same steps as `clipboard` for a single file — but the CVs are written
-right there, and it exits once the folder is filed. The file
+Analysed and asked about — whatever its `should_apply` says — then the CVs are
+written right there, and it exits once the folder is filed. The file
 you name is **read**, never moved — unlike `watch`, which empties the folder it is watching.
 
 ### `submit-raw` — just the CV, right here
@@ -223,13 +218,13 @@ run prints the first line at startup.
 | `--server_ver NAME` | analysis, render, submit-raw | Once: the server to use instead of the default. |
 | `--out DIR` | clipboard, watch, submit | The output folder. Default: the current folder. |
 | `-o FILE` | submit-raw | Where to write one output: `.pdf`, `.json` or `.tex`. Repeatable. |
-| `--in DIR` | watch | The folder to watch. Default: `./incoming` (created if missing). |
+| `--in DIR` | watch, clipboard | The folder to watch; clipboard saves what you copy into it. Default: `./incoming` (created if missing). |
 | `--in FILE` | analysis | The posting to analyse. Required. |
 | `--output-format json\|folder` | analysis | Print the analysis as JSON (default), or write `<Company>_<Title>/` with `job_description.txt` and `analysis.json` into `--out`. |
 | `--out DIR` | analysis | Where `folder` writes. Default: `<data-dir>/incoming`. |
 | `--cover-letter no\|yes` | clipboard, watch, submit | Also write a cover letter. Default `no`. |
 | `--generate-cv yes\|no` | clipboard, watch, submit | Write the CV. Default `yes`. With `no`, `--cover-letter yes` writes only the letter; otherwise approved postings wait in `working/`. |
-| `--yes` | clipboard, watch, submit | Submit every valid posting without asking. Unattended runs spend tokens on their own. In `watch`: never ask, and CHECK postings wait in `working/`. |
+| `--yes` | clipboard, watch, submit | Never ask. Unattended runs spend tokens on their own. In `submit`: the posting is submitted. In `watch` and `clipboard`: YES gets its CV, NO is discarded, CHECK waits in `working/` as `PENDING`. |
 | `--no-xlsx` | clipboard, watch, submit | Do not record delivered CVs in the spreadsheet. |
 | `--new` | clipboard, watch, submit, submit-raw | Write the CV again even when the server still has a run for the same posting, which is otherwise replayed. |
 | `--config FILE`, `--data-dir DIR` | all | Use a specific `cv.toml`, or the one in this folder instead of the current one. |
@@ -297,10 +292,10 @@ failed attempts included.
 | `no default_server is set in cv.toml` | With more than one server configured, set `default_server = "v11"` (a section name) in `cv.toml`. |
 | `no clipboard here: neither DISPLAY nor WAYLAND_DISPLAY…` | Install `xclip` or `wl-clipboard`, or use `watch` instead — it needs no clipboard. |
 | `429` / `all job slots are busy` | The server is at capacity. Try again shortly. |
-| `[clipboard] ✗ not a job description (412 chars, nothing sent)` | What you copied is a fragment, not a posting. Nothing was sent anywhere. |
+| `[clipboard] ✗ not a job description (412 chars, nothing kept)` | What you copied is a fragment, not a posting. Nothing was written or sent anywhere. |
 | A posting you wanted lands in `error/` | Read the `.log` beside it: for a CV it holds every line the server logged. A wrong "not a job description" verdict usually means the copy grabbed only part of the page. |
 | You need more than the error line | The job's `log.log` has every line each server logged for it; beyond that, the server's own log has it under the request id the error names. |
 | The client died while a CV was being written | Run the same posting again: the server replays the run instead of writing a new CV. `--new` writes it again. |
-| `working/` is not empty | A previous run stopped mid-job, a CV was still queued when you pressed `q`, or a posting waits for your answer. `watch` picks everything up by itself at startup; `clipboard` offers to resume or clean. |
+| `working/` is not empty | A previous run stopped mid-job, a CV was still queued when you pressed `q`, or a posting waits for your answer (its `approval_status.txt` says `PENDING`). `watch` and `clipboard` pick everything up by themselves at startup. |
 
 
