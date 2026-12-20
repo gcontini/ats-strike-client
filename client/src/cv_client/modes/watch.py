@@ -37,6 +37,7 @@ def run(
     assume_yes: bool = False,
     track: bool = True,
     new: bool = False,
+    auto_exit: bool = False,
 ) -> int:
     if clipboard:
         problem = clipboard_error()
@@ -65,8 +66,12 @@ def run(
     writer = CvWriter(calls, config, new=new)
     working = WorkingProcessor(workspace, writer, build_tracker(workspace.root, track), console, ask=ask)
     keyboard = Keyboard(sys.stdin)
-    approval = HumanApproval(working, TerminalReviewer(keyboard), keyboard, console, ask=ask)
-    background = {"inbox": InputProcessor(inbox, calls[config.default.name], working, console)}
+    reader = InputProcessor(inbox, calls[config.default.name], working, console)
+    # The inbox first: it hands a posting over before deleting it, so once it
+    # is empty everything it read is already queued where working.idle() looks.
+    done = (lambda: reader.idle() and working.idle()) if auto_exit else None
+    approval = HumanApproval(working, TerminalReviewer(keyboard), keyboard, console, ask=ask, done=done)
+    background = {"inbox": reader}
     if clipboard:
         background["clipboard"] = Feed(ClipboardSource(), inbox, console)
     for server in config.lanes():
@@ -82,6 +87,8 @@ def run(
     )
     if assume_yes:
         print("   --yes: nothing is asked. CHECK postings wait in working/ for a run without --yes.", flush=True)
+    if auto_exit:
+        print("   --auto-exit: quits by itself once nothing is left to do.", flush=True)
     try:
         return watcher.run()
     except KeyboardInterrupt:

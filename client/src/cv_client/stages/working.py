@@ -242,6 +242,11 @@ class WorkingProcessor:
         with self._lock:
             self.failures += 1
 
+    def idle(self) -> bool:
+        """Nothing waits for you, and no CV is queued or being written."""
+        with self._lock:
+            return self.approvals.empty() and not self._queued
+
     def close(self) -> None:
         """Stop queuing: what arrives now waits in working/ for the next start."""
         self._closed.set()

@@ -173,6 +173,14 @@ def build_parser(names: Sequence[str] = (), default: Optional[str] = None) -> ar
             "discarded, CHECK postings wait in working/ for a run "
             "without --yes.",
         )
+        if name == "watch":
+            watcher.add_argument(
+                "--auto-exit",
+                action="store_true",
+                help="Exit once nothing is left to do: the input folder is empty, every CV is "
+                "written, and every CHECK posting was asked about once (s leaves it in working/; "
+                "with --yes they all wait there).",
+            )
 
     submit = modes.add_parser("submit", help="Process one job description file.", parents=[common])
     submit.add_argument("jd_file", type=Path, help="The job description to process.")
@@ -288,7 +296,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         common = {"assume_yes": args.yes, "track": not args.no_xlsx, "new": args.new}
         out = args.out or Path.cwd()
         if args.mode in ("clipboard", "watch"):
-            return watch_mode.run(config, args.inbox, out, clipboard=args.mode == "clipboard", **common)
+            return watch_mode.run(
+                config,
+                args.inbox,
+                out,
+                clipboard=args.mode == "clipboard",
+                auto_exit=getattr(args, "auto_exit", False),
+                **common,
+            )
         return submit_mode.run(config, args.jd_file, out, analysis=args.analysis, **common)
     except ConfigError as exc:
         fail(str(exc))

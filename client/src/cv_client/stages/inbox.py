@@ -69,6 +69,12 @@ class InputProcessor:
         current = self.current
         return f"the analysis of {current}" if current else None
 
+    def idle(self) -> bool:
+        """Nothing left in the inbox to read, and nothing being read."""
+        if self.current is not None:
+            return False
+        return not self.inbox.is_dir() or all(p.name.startswith(".") for p in self.inbox.iterdir())
+
     def scan(self, stop: threading.Event) -> None:
         """Everything in the inbox once, in name order."""
         entries = sorted(self.inbox.iterdir()) if self.inbox.is_dir() else []

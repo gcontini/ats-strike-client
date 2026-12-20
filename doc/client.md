@@ -147,6 +147,13 @@ picks up whatever was running, and a posting still in `--in` is read again.
 discarded, and CHECK postings wait in `working/`, marked `PENDING`, for a run
 without `--yes`.
 
+**`--auto-exit`** (`watch` only) quits by itself once nothing is left to do:
+`--in` is empty, every CV is written, and every CHECK posting has been asked
+about once. `s` then means "not now": the posting stays in `working/`, marked
+`PENDING`, instead of being asked again. With `--yes` every CHECK posting
+waits there. With nothing in `--in` or `working/` at the start, it quits at
+once.
+
 **Startup.** Whatever an earlier run left in `working/` goes where its own
 files say, before anything new is read. The rules are tried in this order:
 
@@ -371,6 +378,7 @@ A session nobody came back for is kept for a day (the server's
 | `--cover-letter no\|yes` | clipboard, watch, submit | Also write a cover letter. The default server writes it. Default `no`. |
 | `--generate-cv yes\|no` | clipboard, watch, submit | Write the CV. Default `yes`. With `no`, `--cover-letter yes` writes only the letter; otherwise approved postings wait in `working/` with their analysis, for a later run. |
 | `--yes` | clipboard, watch, submit | Never ask. Unattended runs spend tokens on their own. A posting already applied to, discarded or in flight is skipped, still without asking. In `submit` the posting is submitted. In `watch` and `clipboard` it only stops the questions: YES postings get their CV, NO postings are discarded, CHECK postings wait in `working/`, marked `PENDING`, for a run without `--yes`. |
+| `--auto-exit` | watch | Quit once nothing is left to do: `--in` empty, every CV written, every CHECK posting asked about once. A skipped posting, and with `--yes` every CHECK posting, waits in `working/` for the next start. |
 | `--no-xlsx` | clipboard, watch, submit | Do not record delivered CVs in the spreadsheet. |
 | `--new` | clipboard, watch, submit, submit-raw | Write each CV again even when the server still has a run for the same posting, which is otherwise replayed. Refused while that run is still being written. |
 | `-o FILE` | submit-raw | Write one output here: `.pdf`, `.json` or `.tex`. Repeatable. |

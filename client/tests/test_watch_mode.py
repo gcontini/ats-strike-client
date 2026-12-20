@@ -50,16 +50,18 @@ def posting(company, should_apply):
     return f"{company}|{should_apply}\n{JD_TEXT}"
 
 
-def build(api, config, workspace, inbox, keyboard, reviewer):
+def build(api, config, workspace, inbox, keyboard, reviewer, *, ask=True, auto_exit=False):
     console = Console()
     calls = calls_for(config, {"v11": api})
     writer = CvWriter(calls, config)
-    working = WorkingProcessor(workspace, writer, build_tracker(workspace.root, True), console)
+    working = WorkingProcessor(workspace, writer, build_tracker(workspace.root, True), console, ask=ask)
+    reader = InputProcessor(inbox, calls["v11"], working, console, poll_seconds=0.01, settle_seconds=0)
+    done = (lambda: reader.idle() and working.idle()) if auto_exit else None
     return Watcher(
         working,
-        HumanApproval(working, reviewer, keyboard, console, poll_seconds=0.01).run,
+        HumanApproval(working, reviewer, keyboard, console, ask=ask, done=done, poll_seconds=0.01).run,
         {
-            "inbox": InputProcessor(inbox, calls["v11"], working, console, poll_seconds=0.01, settle_seconds=0),
+            "inbox": reader,
             "cv": GenerationWorker(working, writer, console, config.default, poll_seconds=0.01),
         },
         keyboard,
@@ -117,6 +119,71 @@ def test_postings_flow_through_the_four_stages(config, workspace, inbox, typist)
     sheet = openpyxl.load_workbook(workspace.root / "applications.xlsx").active
     assert sheet.cell(row=4, column=1).value is not None, "one row per generated CV"
     assert sheet.cell(row=5, column=1).value is None
+
+
+def drop_one_of_each(inbox):
+    (inbox / "a.txt").write_text(posting("Yes Corp", "YES"))
+    (inbox / "b.txt").write_text(posting("Check Corp", "CHECK"))
+    (inbox / "c.txt").write_text(posting("No Corp", "NO"))
+
+
+def test_auto_exit_quits_once_everything_is_done(config, workspace, inbox, typist):
+    drop_one_of_each(inbox)
+    reviewer = Approves()
+    watcher = build(ByFirstLine(), config, workspace, inbox, Keyboard(typist), reviewer, auto_exit=True)
+    thread, result = in_background(watcher)
+    thread.join(DEADLINE)
+
+    assert not thread.is_alive(), "no q needed"
+    assert result["code"] == 0
+    assert reviewer.shown == ["Check Corp"]
+    assert entries(workspace.cv) == ["Check_Corp_Head_of_IT", "Yes_Corp_Head_of_IT"]
+    assert entries(workspace.discarded) == ["No_Corp_Head_of_IT"]
+    assert not any(inbox.iterdir())
+    assert not any(workspace.working.iterdir())
+
+
+def test_auto_exit_with_nothing_to_do_quits_at_once(config, workspace, inbox, typist):
+    thread, result = in_background(
+        build(FakeApi(), config, workspace, inbox, Keyboard(typist), Approves(), auto_exit=True)
+    )
+    thread.join(DEADLINE)
+    assert not thread.is_alive()
+    assert result["code"] == 0
+
+
+def test_auto_exit_asks_once_and_leaves_a_skipped_posting_in_working(config, workspace, inbox, typist):
+    class Skips(Approves):
+        def review(self, jd_text, analysis):
+            super().review(jd_text, analysis)
+            return Answer("skip")
+
+    drop_one_of_each(inbox)
+    reviewer = Skips()
+    watcher = build(ByFirstLine(), config, workspace, inbox, Keyboard(typist), reviewer, auto_exit=True)
+    thread, result = in_background(watcher)
+    thread.join(DEADLINE)
+
+    assert not thread.is_alive()
+    assert result["code"] == 0
+    assert reviewer.shown == ["Check Corp"], "asked once, not again"
+    assert entries(workspace.cv) == ["Yes_Corp_Head_of_IT"]
+    assert (workspace.working / "Check_Corp_Head_of_IT" / "approval_status.txt").read_text() == "PENDING\n"
+
+
+def test_auto_exit_with_yes_leaves_check_postings_in_working(config, workspace, inbox, typist):
+    drop_one_of_each(inbox)
+    reviewer = Approves()
+    watcher = build(ByFirstLine(), config, workspace, inbox, Keyboard(typist), reviewer, ask=False, auto_exit=True)
+    thread, result = in_background(watcher)
+    thread.join(DEADLINE)
+
+    assert not thread.is_alive()
+    assert result["code"] == 0
+    assert reviewer.shown == []
+    assert entries(workspace.cv) == ["Yes_Corp_Head_of_IT"]
+    assert entries(workspace.discarded) == ["No_Corp_Head_of_IT"]
+    assert (workspace.working / "Check_Corp_Head_of_IT" / "approval_status.txt").read_text() == "PENDING\n"
 
 
 def test_q_lets_the_generation_in_hand_finish(config, workspace, inbox, typist):

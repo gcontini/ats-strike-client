@@ -7,7 +7,7 @@ written finish first.
 
     y    write its CV (paste the posting URL instead to keep it too)
     n/d  discard it
-    s    skip: ask again after the others
+    s    skip: ask again after the others (--auto-exit: left in working/)
     q    quit
 """
 
@@ -17,7 +17,7 @@ import queue
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Optional, Protocol
+from typing import TYPE_CHECKING, Callable, Literal, Optional, Protocol
 
 from ..ui import print_analysis
 from .jobfolder import read_analysis, read_jd
@@ -106,6 +106,7 @@ class HumanApproval:
         console: Console,
         *,
         ask: bool = True,
+        done: Optional[Callable[[], bool]] = None,
         poll_seconds: float = 0.25,
     ) -> None:
         self.working = working
@@ -114,10 +115,14 @@ class HumanApproval:
         self.console = console
         #: False with --yes: nothing is ever asked, only q is listened for.
         self.ask = ask
+        #: --auto-exit: true once nothing is left to do. Each posting is then
+        #: asked about once; one you skip waits in working/ for the next start.
+        self.done = done
         self.poll_seconds = poll_seconds
 
     def run(self, stop: threading.Event) -> None:
-        """Returns when you quit, or when something else stopped the watcher."""
+        """Returns when you quit, when something else stopped the watcher, or
+        with --auto-exit once nothing is left to do."""
         while not stop.is_set():
             if self.ask:
                 folder = self._next_posting()
@@ -125,6 +130,8 @@ class HumanApproval:
                     if not self.review_one(folder):
                         return
                     continue
+            if self.done is not None and self.done():
+                return
             line = self.keyboard.get(self.poll_seconds)
             if line is None or line == "":
                 continue
@@ -157,7 +164,10 @@ class HumanApproval:
         if answer.action == "quit":
             return False
         if answer.action == "skip":
-            self.working.requeue(folder)
+            if self.done is None:
+                self.working.requeue(folder)
+            else:
+                TaggedLog(self.console, folder.name).step("⏭ skipped: waits in working/ for the next start")
         elif answer.action == "discard":
             self.working.discard(folder)
         else:
