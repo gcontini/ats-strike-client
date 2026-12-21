@@ -6,7 +6,7 @@ type: Actions → **Release** → *Run workflow* → `1.2.0` → *Run*. Nothing
 happens on your machine.
 
 `.github/workflows/release.yml` writes that number into `client/pyproject.toml`
-and `uv.lock`, commits it, tags `v1.2.0`, builds both binaries from that tag
+and `uv.lock`, commits it, tags `v1.2.0`, builds the binaries from that tag
 and publishes them as `.tar.gz` and `.zip` archives on the release page.
 
 The server image and the doc site are released from
@@ -39,9 +39,11 @@ flowchart TB
     TAG["<b>tag</b><br/>validate · rewrite client/pyproject.toml<br/>uv lock · commit · tag · push --atomic"]
     B1["<b>build</b> — ubuntu<br/>pyinstaller → cv<br/>assert <i>cv version</i>"]
     B2["<b>build</b> — windows<br/>pyinstaller → cv.exe<br/>assert <i>cv version</i>"]
-    PKG["<b>package</b><br/>download both binaries<br/>assemble · tar.gz · zip<br/>gh release create"]
+    B3["<b>build</b> — ubuntu arm64<br/>pyinstaller → cv-arm64<br/>assert <i>cv version</i>"]
+    PKG["<b>package</b><br/>download the binaries<br/>assemble · tar.gz · zip<br/>gh release create"]
     TAG --> B1 --> PKG
     TAG --> B2 --> PKG
+    TAG --> B3 --> PKG
 ```
 
 **The tag is pushed first, before anything is built.** The binaries have to
@@ -61,8 +63,8 @@ There is no `__version__` string in the source to forget to bump:
 `contracts/` is not: it is the ats-strike-contract submodule and keeps its own
 version there. A release ships whatever commit the submodule points at.
 
-What guards the version in the binaries is the assertion: both build jobs run
-`cv version` on the binary they just produced, before anything is published.
+What guards the version in the binaries is the assertion: every build job runs
+`cv version` on the binary it just produced, before anything is published.
 
 ## What gets published
 
@@ -71,7 +73,8 @@ The release page carries `ats-strike-client-x.y.z.tar.gz` and
 folder, ready to run:
 
 ```text
-cv                           the Linux executable, already +x
+cv                           the Linux x86-64 executable, already +x
+cv-arm64                     the Linux arm64 executable, already +x
 cv.exe                       the Windows executable
 README.md                    the client README, links rewritten for this layout
 cv.toml                      [servers.v11]: folder v11, http://localhost:8080/v1; edit it
@@ -94,7 +97,7 @@ $EDITOR cv.toml              # url, and token if the server wants one
 ./cv submit-raw posting.txt
 ```
 
-Extract it into a folder of its own, as above: it unpacks five files and a
+Extract it into a folder of its own, as above: it unpacks six files and a
 folder wherever you stand.
 
 ## When it fails

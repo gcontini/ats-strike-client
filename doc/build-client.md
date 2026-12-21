@@ -67,7 +67,7 @@ scratch on each run.
 
 ## What a user downloads
 
-A release is one `.tar.gz` (and a `.zip`) holding both binaries, a `cv.toml`
+A release is one `.tar.gz` (and a `.zip`) holding every binary, a `cv.toml`
 and a server folder `v11/` with the fictional candidate: a data folder, ready
 to run. How it is assembled, and how to cut one, is in
 [Cutting a release](release.md).

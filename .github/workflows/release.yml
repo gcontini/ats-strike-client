@@ -1,7 +1,7 @@
 name: Release
 
 # The client's own version, independent of the server's. You type it here;
-# this writes it into client/pyproject.toml and the lock, tags it, builds both
+# this writes it into client/pyproject.toml and the lock, tags it, builds the
 # binaries from that tag and publishes them as one download. See
 # doc/release.md.
 on:
@@ -81,15 +81,16 @@ jobs:
           git push --atomic origin HEAD:main "refs/tags/v$VERSION"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-  # PyInstaller does not cross-compile: one runner per OS. Both check out the
-  # tagged commit by sha — main would give a binary one version behind.
+  # PyInstaller does not cross-compile: one runner per OS and architecture.
+  # Each checks out the tagged commit by sha — main would give a binary one
+  # version behind.
   build:
     needs: tag
     strategy:
       # Unlike CI, a release stops at the first failure: there is nothing to
-      # learn from the second binary once the first one is wrong.
+      # learn from the other binaries once one is wrong.
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -111,13 +112,19 @@ jobs:
         shell: bash
         run: ./build/dist/cv version | grep -qF "version $VERSION"
 
+      # Both Linux builds produce `cv`, and the package job merges every
+      # binary into one folder: without this the last one downloaded wins.
+      - name: Name the ARM binary
+        if: matrix.os == 'ubuntu-24.04-arm'
+        run: mv build/dist/cv build/dist/cv-arm64
+
       - uses: actions/upload-artifact@v7
         with:
           name: binary-${{ matrix.os }}
           path: build/dist/cv*
           if-no-files-found: error
 
-  # One archive, both binaries, and a data folder ready to run: cv.toml's
+  # One archive, every binary, and a data folder ready to run: cv.toml's
   # [servers.v11] points at the server folder v11/, which holds the fictional
   # candidate, so extract, cd in, and it works.
   package:
@@ -153,10 +160,10 @@ jobs:
           sed -i 's|^   cv submit-raw \.\./examples/posting\.txt$|   cv submit-raw posting.txt|' package/README.md
           # The artifact service hands every file back as 644; tar stores the
           # mode it is given and tar xzf restores it.
-          chmod +x package/cv
+          chmod +x package/cv package/cv-arm64
           # An explicit list, so a missing file fails the step instead of
           # silently shipping a smaller archive.
-          FILES="cv cv.exe README.md cv.toml posting.txt
+          FILES="cv cv-arm64 cv.exe README.md cv.toml posting.txt
                  v11/candidate_profile.json v11/candidate_data.json
                  v11/candidate_preferences.md v11/candidate_signature.png"
           tar -czf "ats-strike-client-$VERSION.tar.gz" -C package $FILES
