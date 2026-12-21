@@ -39,7 +39,7 @@ class Config:
     #: The server that analyses postings and writes the letter.
     default: Optional[Server] = None
     cover_letter: str = "no"
-    #: --generate-cv: "no" stops each approved posting in working/, or writes only its letter.
+    #: --generate-cv: "no" leaves each approved posting in approved/, or writes only its letter.
     generate_cv: str = "yes"
     #: --verbose: print what the server reports about each step, and its log lines.
     verbose: bool = False
@@ -54,8 +54,9 @@ class Config:
         return found
 
     def lanes(self) -> List[Server]:
-        """One CV queue each: every target, and the default when a letter is
-        asked for and it is not a target."""
+        """The servers that write for each approved posting, in this order:
+        every target, and the default when a letter is asked for and it is
+        not a target."""
         lanes = list(self.targets) if self.generate_cv == "yes" else []
         if self.cover_letter == "yes" and self.default is not None and self.default not in lanes:
             lanes.append(self.default)

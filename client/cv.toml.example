@@ -7,8 +7,7 @@
 # the [servers.<name>] sections below. Optional while only one is configured.
 # default_server = "v11"
 
-# Write a cover letter too: "no" | "yes" | "letter_only". The default server
-# writes it.
+# Write a cover letter too: "no" | "yes". The default server writes it.
 cover_letter = "no"
 
 # Print what each server reports about each step, and every line it logs.
@@ -33,9 +32,6 @@ url = "http://localhost:8080/v1"
 
 # Only if the server requires one (it answers 401 without it).
 # token = "..."
-
-# How long to follow a CV job, in seconds. Writing one takes minutes.
-# timeout = 1800
 
 # Sent with every request as it is: what it means is the server's business.
 # These are the 1.x server's.

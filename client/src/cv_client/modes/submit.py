@@ -1,73 +1,30 @@
-"""``cv submit`` — one file, one CV, then exit.
+"""``cv submit`` — one file into ``incoming/``, then ``cv watch --auto-exit``.
 
-Analysed, asked about whatever its ``should_apply`` says, written — the CVs
-are written right here, one server after the other, and the command returns
-once the folder is filed. Whatever an
-earlier run left in ``working/`` is not touched: a one-off run must not start
-by asking about it.
+The file you name is copied, never moved. It goes the way every posting does,
+and so does whatever else is waiting in the folders: the run ends once
+nothing is left to do.
 """
 
 from __future__ import annotations
 
-import sys
+import shutil
 from pathlib import Path
-from typing import Optional
 
 from ..config import Config
-from ..stages.generation import CvWriter, GenerationWorker
-from ..stages.intake import Intake
-from ..stages.jobfolder import parse_analysis
-from ..stages.terminal import Console, Keyboard
-from ..stages.working import WorkingProcessor
-from ..tracking import build_tracker
-from ..ui import AutoConfirmer, Confirmer, PromptConfirmer, fail
-from ..workspace import Workspace
-from . import connect
+from ..ui import fail
+from ..workspace import Workspace, free
+from . import watch
 
 
-def run(
-    config: Config,
-    jd_file: Path,
-    out: Path,
-    *,
-    analysis: Optional[Path] = None,
-    assume_yes: bool = False,
-    track: bool = True,
-    new: bool = False,
-) -> int:
+def run(config: Config, jd_file: Path, out: Path, *, assume_yes: bool = False, track: bool = True) -> int:
     jd_file = Path(jd_file).expanduser()
     if not jd_file.is_file():
         fail(f"no such file: {jd_file}")
-    given: Optional[dict] = None
-    if analysis is not None:
-        analysis = Path(analysis).expanduser()
-        if not analysis.is_file():
-            fail(f"no such file: {analysis}")
-        try:
-            given = parse_analysis(analysis.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            fail(f"{analysis} is not a valid analysis: {exc}")
-
-    workspace = Workspace(out).ensure()
-    console = Console(verbose=config.verbose)
-    calls = connect(config.servers(), verbose=config.verbose)
-    writer = CvWriter(calls, config, new=new)
-    working = WorkingProcessor(workspace, writer, build_tracker(workspace.root, track), console)
-    if assume_yes:
-        confirmer: Confirmer = AutoConfirmer()
-    else:
-        keyboard = Keyboard(sys.stdin)
-        keyboard.start()
-        confirmer = PromptConfirmer(keyboard)
-
-    text = jd_file.read_bytes().decode("utf-8", errors="replace")
-    intake = Intake(calls[config.default.name], working, confirmer, console)
-    if not intake.take(text, jd_file.name, analysis=given):
-        print(
-            "⏹ stopped. The posting waits in working/, and is asked about again at "
-            "the next start of clipboard or watch.",
-            flush=True,
-        )
-    for server in config.lanes():
-        GenerationWorker(working, writer, console, server).drain()
-    return 1 if working.failures else 0
+    incoming = Workspace(out).ensure().incoming
+    target = free(incoming / jd_file.name)
+    # Hidden while it is copied: the watchers skip names starting with ".".
+    staged = target.with_name(f".{target.name}")
+    shutil.copyfile(jd_file, staged)
+    staged.rename(target)
+    print(f"📥 {jd_file} -> {target}", flush=True)
+    return watch.run(config, out, assume_yes=assume_yes, track=track, auto_exit=True)

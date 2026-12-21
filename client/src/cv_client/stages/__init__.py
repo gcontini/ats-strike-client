@@ -1,22 +1,15 @@
-"""A posting's stages, and the folder each one lives in.
+"""A posting's states, and the folder each one is::
 
-    1. analysis              --in (where clipboard drops what you copy), or the file named to submit
-    2. waiting for approval  working/       PENDING: watch's should_apply CHECK, every posting submit asks about
-    3. waiting for the CV    working/       watch: should_apply YES; any mode: approved
-    4. done                  CV/            generated (or re-rendered)
-                             discarded/     should_apply NO (watch), or you said no
-                             error/         not a posting, or a call failed
+    incoming/    a new posting (a file) or a job folder        IncomingStrategy
+    analyzed/    analysed; CHECK waits here, PENDING, for you  AnalyzedStrategy
+    approved/    waiting for its CV                            ApprovedStrategy
+    CV/<day>/, discarded/<day>/, error/<day>/                  final
 
-All three modes run on these. ``watch`` reads its inbox on a thread
-(:mod:`.inbox`), asks you on the main thread (:mod:`.approval`) and writes
-CVs on a thread of their own (:mod:`.generation`), so a CV is written while
-you read the next posting. ``clipboard`` is ``watch`` with one more thread,
-which drops each posting you copy into the inbox (:mod:`.listener`).
-``submit`` analyses and asks once (:mod:`.intake`), and writes its CV on the
-main thread.
-
-Every move between stages is made by :class:`.working.WorkingProcessor`,
-under one lock, and a folder goes where its own files say
-(:func:`.jobfolder.route`) — so a folder left behind by a crash, or dropped
-back into ``--in`` from ``error/``, picks up exactly where it stopped.
+The folder is the state, and nothing else is: no queue, no lock, nothing to
+recover at startup. Each non-final folder has a :class:`.watcher.FolderWatcher`
+on a thread of its own, handing every entry to its strategy, and each entry
+is moved on by a rename. You answer on the main thread (:mod:`.approval`),
+which writes ``approval_status.txt`` and leaves the move to the ``analyzed/``
+watcher; in ``clipboard`` the same loop reads the clipboard (:mod:`.feed`).
+A run that was stopped half-way picks up from the folders at the next start.
 """

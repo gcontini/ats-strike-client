@@ -7,13 +7,17 @@ ats-strike repository, where the client lived until it moved here.
 ## Shape
 
 - **One job per class.** `HttpApi` speaks HTTP and nothing else. `Workspace`
-  owns paths and moves and nothing else. `WorkingProcessor` decides where a
-  job folder goes next and makes every move. If you cannot say what a class
+  owns paths and moves and nothing else. Each state folder's strategy
+  (`IncomingStrategy`, `AnalyzedStrategy`, `ApprovedStrategy`) decides where
+  an entry of that folder goes next. If you cannot say what a class
   does in one sentence without "and", split it.
 - **Depend on protocols, not implementations.** `CVApi`, `JDSource`,
-  `Confirmer`, `Tracker` exist so the modes can be tested with no server, no
-  terminal and no spreadsheet. A new source of job descriptions should be a
-  new `JDSource` and no change anywhere else.
+  `Reviewer`, `Tracker` exist so the modes can be tested with no server, no
+  terminal and no spreadsheet.
+- **The folder is the state.** A posting's state is the folder it is in:
+  `incoming/`, `analyzed/`, `approved/`, then `CV/`, `discarded/` or
+  `error/`. Nothing else holds it — no queue, no lock, no table to recover at
+  startup — and every move is a rename.
 - **One-way dependencies:** `client → contracts`. The client never imports the
   server or the pipeline, and talks to them over HTTP only;
   `client/tests/test_architecture.py` enforces it. The contracts package
@@ -29,12 +33,11 @@ ats-strike repository, where the client lived until it moved here.
   A knob nobody asked for is a knob that must be documented, tested and kept
   working.
 - **Prefer deleting.** Less surface has consistently been the better answer.
-- **Simple over clever.** Each stage of the watcher takes one posting at a
-  time. The stages run side by side — the inbox on a thread, the CV writer on
-  a thread per server, you on the main thread — because most postings no
-  longer need a question: a CV takes minutes, and it is written while you read
-  the next posting. That is the one concurrency there is; still nothing inside
-  a stage runs in parallel.
+- **Simple over clever.** Each state folder has one `FolderWatcher` on a
+  thread of its own, taking one entry at a time; the approval loop, which asks
+  you, is on the main thread. A CV takes minutes, and it is written while you
+  read the next posting. That is the one concurrency there is: nothing inside
+  a watcher runs in parallel, and several servers write one after the other.
 - **KISS: this runs for one person, not at scale.** Don't add retries,
   caching layers, queues, connection pools or config knobs to handle load that
   will never arrive.

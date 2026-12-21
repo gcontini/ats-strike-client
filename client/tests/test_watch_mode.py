@@ -1,27 +1,23 @@
-"""The watcher end to end: real threads, a fake server, a keyboard the test types into.
+"""``cv watch``, end to end: real threads, a fake server, the folders as the state.
 
-Every wait has a deadline, so a deadlock fails the test instead of hanging it.
+Every run has a deadline, so a deadlock fails the test instead of hanging it.
 """
 
 from __future__ import annotations
 
 import threading
-import time
+from dataclasses import replace
 
-import openpyxl
 import pytest
-
-from cv_client.stages.approval import Answer, HumanApproval
-from cv_client.stages.generation import CvWriter, GenerationWorker
-from cv_client.stages.inbox import InputProcessor
-from cv_client.stages.terminal import Console, Keyboard
-from cv_client.stages.watcher import Watcher
-from cv_client.stages.working import WorkingProcessor
-from cv_client.tracking import build_tracker
-
 from cv_contracts import Analysed
 
-from conftest import JD_TEXT, FakeApi, analysis, calls_for, envelope, make_job
+from cv_client.modes import watch
+from cv_client.stages.approval import Answer, ApprovalLoop
+from cv_client.stages.watcher import FolderWatcher
+from cv_client.workspace import day
+
+from conftest import JD_TEXT, FakeApi, analysis, envelope, make_job
+
 
 DEADLINE = 10.0
 
@@ -35,207 +31,99 @@ class ByFirstLine(FakeApi):
         return envelope(Analysed(analysis=analysis(company_name=company, should_apply=should_apply)))
 
 
-class Approves:
-    """Says y to every posting it is shown."""
+class Says:
+    """A reviewer giving one answer to every posting it is shown."""
 
-    def __init__(self):
+    def __init__(self, action):
+        self.action = action
         self.shown: list = []
 
     def review(self, jd_text, analysis):
         self.shown.append(analysis["company_name"])
-        return Answer("approve")
-
-
-def posting(company, should_apply):
-    return f"{company}|{should_apply}\n{JD_TEXT}"
-
-
-def build(api, config, workspace, inbox, keyboard, reviewer, *, ask=True, auto_exit=False):
-    console = Console()
-    calls = calls_for(config, {"v11": api})
-    writer = CvWriter(calls, config)
-    working = WorkingProcessor(workspace, writer, build_tracker(workspace.root, True), console, ask=ask)
-    reader = InputProcessor(inbox, calls["v11"], working, console, poll_seconds=0.01, settle_seconds=0)
-    done = (lambda: reader.idle() and working.idle()) if auto_exit else None
-    return Watcher(
-        working,
-        HumanApproval(working, reviewer, keyboard, console, ask=ask, done=done, poll_seconds=0.01).run,
-        {
-            "inbox": reader,
-            "cv": GenerationWorker(working, writer, console, config.default, poll_seconds=0.01),
-        },
-        keyboard,
-        console,
-        join_seconds=0.01,
-    )
-
-
-def in_background(watcher):
-    result: dict = {}
-    thread = threading.Thread(target=lambda: result.update(code=watcher.run()), daemon=True)
-    thread.start()
-    return thread, result
-
-
-def wait_until(condition):
-    deadline = time.monotonic() + DEADLINE
-    while not condition():
-        assert time.monotonic() < deadline, "timed out"
-        time.sleep(0.01)
-
-
-def entries(parent):
-    return sorted(p.name for p in parent.glob("*/*"))
+        return Answer(self.action)
 
 
 @pytest.fixture
-def inbox(tmp_path):
-    folder = tmp_path / "in"
-    folder.mkdir()
-    return folder
+def api():
+    return ByFirstLine()
 
 
-def test_postings_flow_through_the_four_stages(config, workspace, inbox, typist):
-    api = ByFirstLine()
-    make_job(workspace.working, "Left_Over", should_apply="YES")  # an earlier run's
-    (inbox / "a.txt").write_text(posting("Yes Corp", "YES"))
-    (inbox / "b.txt").write_text(posting("Check Corp", "CHECK"))
-    (inbox / "c.txt").write_text(posting("No Corp", "NO"))
-    (inbox / "d.txt").write_text("too short to be a posting")
-    reviewer = Approves()
-
-    thread, result = in_background(build(api, config, workspace, inbox, Keyboard(typist), reviewer))
-    wait_until(lambda: len(entries(workspace.cv)) == 3 and not any(inbox.iterdir()))
-    typist.type("q")
-    thread.join(DEADLINE)
-
-    assert not thread.is_alive()
-    assert result["code"] == 0
-    assert reviewer.shown == ["Check Corp"], "only CHECK asks"
-    assert entries(workspace.cv) == ["Check_Corp_Head_of_IT", "Left_Over", "Yes_Corp_Head_of_IT"]
-    assert entries(workspace.discarded) == ["No_Corp_Head_of_IT"]
-    assert entries(workspace.error) == ["d.txt", "d.txt.log"]
-    assert not any(workspace.working.iterdir())
-    sheet = openpyxl.load_workbook(workspace.root / "applications.xlsx").active
-    assert sheet.cell(row=4, column=1).value is not None, "one row per generated CV"
-    assert sheet.cell(row=5, column=1).value is None
-
-
-def drop_one_of_each(inbox):
-    (inbox / "a.txt").write_text(posting("Yes Corp", "YES"))
-    (inbox / "b.txt").write_text(posting("Check Corp", "CHECK"))
-    (inbox / "c.txt").write_text(posting("No Corp", "NO"))
-
-
-def test_auto_exit_quits_once_everything_is_done(config, workspace, inbox, typist):
-    drop_one_of_each(inbox)
-    reviewer = Approves()
-    watcher = build(ByFirstLine(), config, workspace, inbox, Keyboard(typist), reviewer, auto_exit=True)
-    thread, result = in_background(watcher)
-    thread.join(DEADLINE)
-
-    assert not thread.is_alive(), "no q needed"
-    assert result["code"] == 0
-    assert reviewer.shown == ["Check Corp"]
-    assert entries(workspace.cv) == ["Check_Corp_Head_of_IT", "Yes_Corp_Head_of_IT"]
-    assert entries(workspace.discarded) == ["No_Corp_Head_of_IT"]
-    assert not any(inbox.iterdir())
-    assert not any(workspace.working.iterdir())
-
-
-def test_auto_exit_with_nothing_to_do_quits_at_once(config, workspace, inbox, typist):
-    thread, result = in_background(
-        build(FakeApi(), config, workspace, inbox, Keyboard(typist), Approves(), auto_exit=True)
+@pytest.fixture(autouse=True)
+def fast(api, monkeypatch, typist):
+    """No waiting between looks, the fake server, and a keyboard the test types on."""
+    monkeypatch.setattr(FolderWatcher.__init__, "__kwdefaults__", {"poll_seconds": 0.01})
+    monkeypatch.setattr(
+        ApprovalLoop.__init__, "__kwdefaults__", {**ApprovalLoop.__init__.__kwdefaults__, "poll_seconds": 0.01}
     )
+    monkeypatch.setattr("cv_client.modes.HttpApi", lambda url, **kw: api)
+    monkeypatch.setattr("sys.stdin", typist)
+
+
+def drop(workspace, company, should_apply):
+    (workspace.incoming / f"{company}.txt").write_text(f"{company}|{should_apply}\n{JD_TEXT}", encoding="utf-8")
+
+
+def run(config, workspace, **kwargs):
+    """``watch.run`` on a thread, with a deadline; its exit code."""
+    result: dict = {}
+    thread = threading.Thread(target=lambda: result.update(code=watch.run(config, workspace.root, **kwargs)))
+    thread.start()
     thread.join(DEADLINE)
-    assert not thread.is_alive()
-    assert result["code"] == 0
+    assert not thread.is_alive(), "watch did not stop"
+    return result["code"]
 
 
-def test_auto_exit_asks_once_and_leaves_a_skipped_posting_in_working(config, workspace, inbox, typist):
-    class Skips(Approves):
-        def review(self, jd_text, analysis):
-            super().review(jd_text, analysis)
-            return Answer("skip")
-
-    drop_one_of_each(inbox)
-    reviewer = Skips()
-    watcher = build(ByFirstLine(), config, workspace, inbox, Keyboard(typist), reviewer, auto_exit=True)
-    thread, result = in_background(watcher)
-    thread.join(DEADLINE)
-
-    assert not thread.is_alive()
-    assert result["code"] == 0
-    assert reviewer.shown == ["Check Corp"], "asked once, not again"
-    assert entries(workspace.cv) == ["Yes_Corp_Head_of_IT"]
-    assert (workspace.working / "Check_Corp_Head_of_IT" / "approval_status.txt").read_text() == "PENDING\n"
+def names(parent):
+    return sorted(p.name for p in parent.glob(f"{day()}/*"))
 
 
-def test_auto_exit_with_yes_leaves_check_postings_in_working(config, workspace, inbox, typist):
-    drop_one_of_each(inbox)
-    reviewer = Approves()
-    watcher = build(ByFirstLine(), config, workspace, inbox, Keyboard(typist), reviewer, ask=False, auto_exit=True)
-    thread, result = in_background(watcher)
-    thread.join(DEADLINE)
+def test_unattended_postings_go_where_should_apply_sends_them(config, workspace):
+    drop(workspace, "Alpha", "YES")
+    drop(workspace, "Beta", "NO")
+    drop(workspace, "Gamma", "CHECK")
 
-    assert not thread.is_alive()
-    assert result["code"] == 0
-    assert reviewer.shown == []
-    assert entries(workspace.cv) == ["Yes_Corp_Head_of_IT"]
-    assert entries(workspace.discarded) == ["No_Corp_Head_of_IT"]
-    assert (workspace.working / "Check_Corp_Head_of_IT" / "approval_status.txt").read_text() == "PENDING\n"
+    assert run(config, workspace, assume_yes=True, auto_exit=True) == 0
 
-
-def test_q_lets_the_generation_in_hand_finish(config, workspace, inbox, typist):
-    class Slow(ByFirstLine):
-        def __init__(self):
-            super().__init__()
-            self.writing = threading.Event()
-            self.release = threading.Event()
-
-        def events(self, request_id, after=0):
-            self.writing.set()
-            assert self.release.wait(DEADLINE), "never released"
-            yield from super().events(request_id, after=after)
-
-    api = Slow()
-    (inbox / "a.txt").write_text(posting("Yes Corp", "YES"))
-    thread, result = in_background(build(api, config, workspace, inbox, Keyboard(typist), Approves()))
-    try:
-        assert api.writing.wait(DEADLINE)
-        typist.type("q")
-        time.sleep(0.2)
-        assert thread.is_alive(), "q waits for the CV being written"
-    finally:
-        api.release.set()
-    thread.join(DEADLINE)
-
-    assert not thread.is_alive()
-    assert result["code"] == 0
-    assert entries(workspace.cv) == ["Yes_Corp_Head_of_IT"]
+    assert names(workspace.cv) == ["Alpha_Head_of_IT"]
+    assert names(workspace.discarded) == ["Beta_Head_of_IT"]
+    [waiting] = workspace.analyzed.iterdir()
+    assert waiting.name == "Gamma_Head_of_IT"
+    assert (waiting / "approval_status.txt").read_text() == "PENDING\n"
+    assert not any(workspace.incoming.iterdir()) and not any(workspace.approved.iterdir())
 
 
-def test_a_failed_job_makes_the_exit_code_1(config, workspace, inbox, typist):
-    api = ByFirstLine(fail_on="create_cv")
-    (inbox / "a.txt").write_text(posting("Yes Corp", "YES"))
-    thread, result = in_background(build(api, config, workspace, inbox, Keyboard(typist), Approves()))
-    wait_until(lambda: len(entries(workspace.error)) == 1)
+def test_a_check_posting_you_approve_gets_its_cv(config, workspace, monkeypatch):
+    reviewer = Says("approve")
+    monkeypatch.setattr(watch, "TerminalReviewer", lambda keyboard: reviewer)
+    drop(workspace, "Gamma", "CHECK")
+
+    assert run(config, workspace, auto_exit=True) == 0
+
+    assert reviewer.shown == ["Gamma"]
+    assert names(workspace.cv) == ["Gamma_Head_of_IT"]
+    assert (workspace.cv / day() / "Gamma_Head_of_IT" / "approval_status.txt").read_text() == "APPROVED\n"
+
+
+def test_a_job_folder_dropped_in_goes_the_same_way(config, workspace):
+    make_job(workspace.incoming, "Retry", should_apply="CHECK", approval="APPROVED")
+    assert run(config, workspace, assume_yes=True, auto_exit=True) == 0
+    assert names(workspace.cv) == ["Retry"]
+
+
+def test_without_a_cv_to_write_approved_postings_wait(config, workspace, api):
+    drop(workspace, "Alpha", "YES")
+    assert run(replace(config, generate_cv="no"), workspace, assume_yes=True, auto_exit=True) == 0
+    assert [p.name for p in workspace.approved.iterdir()] == ["Alpha_Head_of_IT"]
+    assert api.calls == ["analyze"]
+
+
+def test_a_failed_cv_makes_the_exit_code_1(config, workspace, api):
+    api.fail_on = "create_cv"
+    drop(workspace, "Alpha", "YES")
+    assert run(config, workspace, assume_yes=True, auto_exit=True) == 1
+    assert names(workspace.error) == ["Alpha_Head_of_IT"]
+
+
+def test_q_stops_the_watch(config, workspace, typist):
     typist.type("q")
-    thread.join(DEADLINE)
-    assert result["code"] == 1
-
-
-def test_a_crashed_stage_stops_the_watcher_loudly(config, workspace, inbox, typist, capsys):
-    watcher = build(ByFirstLine(), config, workspace, inbox, Keyboard(typist), Approves())
-
-    def broken(stop):
-        raise RuntimeError("the inbox is gone")
-
-    watcher.background["inbox"].run = broken
-    thread, result = in_background(watcher)
-    thread.join(DEADLINE)
-
-    assert not thread.is_alive(), "no q needed: a crash stops everything"
-    assert result["code"] == 1
-    out = capsys.readouterr().out
-    assert "the inbox thread stopped" in out and "the inbox is gone" in out
+    assert run(config, workspace) == 0

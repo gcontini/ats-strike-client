@@ -1,10 +1,11 @@
 """The things the client does, one module per mode.
 
 Each is thin on purpose: check what it was given, build the pieces, run them.
-``watch`` (``clipboard`` is ``watch`` plus the clipboard) and ``submit``
-build theirs from :mod:`cv_client.stages` — one pipeline, run two ways. ``submit-raw``
-writes one CV and nothing around it; ``analysis``, ``render`` and ``reset``
-make one call.
+``watch`` builds its watchers from :mod:`cv_client.stages`; ``clipboard`` is
+``watch`` reading the clipboard too, and ``submit`` drops one file into
+``incoming/`` and runs ``watch`` until nothing is left. ``submit-raw`` writes
+one CV and nothing around it; ``analysis``, ``render`` and ``reset`` make one
+call.
 """
 
 from __future__ import annotations

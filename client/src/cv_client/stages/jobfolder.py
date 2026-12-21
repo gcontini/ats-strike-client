@@ -1,15 +1,8 @@
-"""A job folder on disk, and the stage it belongs in.
+"""The files of a job folder the stages read and write.
 
-Every folder the watcher handles — one it has just analysed, one dropped into
-the inbox, one an earlier run left in ``working/`` — goes where its own files
-say. That rule is :func:`route`, and it is pure: what the folder holds in,
-where it goes out. :func:`classify` only reads the folder for it.
-
-The one file this package adds to a job folder is ``approval_status.txt``: what
-you decided about a posting that needed you — or ``PENDING``, for one waiting
-in ``working/`` for an answer nobody has given yet.
-Everything else — ``job_description.txt``, ``analysis.json``, the CV files, ``log.log`` —
-is what the rest of the client already writes.
+``job_description.txt`` and ``analysis.json`` are what every job folder holds.
+The one file this package adds is ``approval_status.txt``: ``PENDING`` while a
+CHECK posting waits in ``analyzed/`` for your answer, then what you decided.
 
 A folder that already holds its CV is written like any other: each server is
 sent what it stored there, and decides itself to render it rather than write
@@ -20,61 +13,31 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Collection, Literal, Optional, Tuple
+from typing import Optional
 
 from ..workspace import ANALYSIS_FILENAME, JD_FILENAME
 
-#: What you decided about a posting that needed you, kept in its folder.
 APPROVAL_FILENAME = "approval_status.txt"
 APPROVED = "APPROVED"
 DISCARDED = "DISCARDED"
-#: Asked about and not answered yet: asked again, never decided by should_apply.
+#: A CHECK posting nobody has answered yet.
 PENDING = "PENDING"
 
-#: Where a folder goes next.
-Route = Literal["error", "generate", "approve", "discard"]
-
-#: A folder nobody has decided about yet goes where its analysis says.
-_BY_SHOULD_APPLY: dict[str, Route] = {"YES": "generate", "CHECK": "approve", "NO": "discard"}
+#: What ``should_apply`` may say.
+SHOULD_APPLY = ("YES", "CHECK", "NO")
 
 
-def route(names: Collection[str], analysis: Optional[dict], approval: Optional[str]) -> Tuple[Route, str]:
-    """Where a job folder goes next, and why.
-
-    ``names`` are the files it holds, ``analysis`` its validated
-    ``analysis.json`` (``None`` if absent or invalid), ``approval`` the text of
-    its ``approval_status.txt`` (``None`` if absent). The rules are checked in
-    this order, and the first that matches wins.
-    """
-    if JD_FILENAME not in names:
-        return "error", f"no {JD_FILENAME}"
-    if analysis is None:
-        return "error", f"no valid {ANALYSIS_FILENAME}"
-    if approval is None:
-        return _BY_SHOULD_APPLY[analysis["should_apply"]], f"should_apply is {analysis['should_apply']}"
-    decision = approval.strip().upper()
-    if decision == APPROVED:
-        return "generate", "approved"
-    if decision == DISCARDED:
-        return "discard", "discarded"
-    if decision == PENDING:
-        return "approve", "not answered yet"
-    return "error", f"{APPROVAL_FILENAME} says {approval.strip()!r}"
+def problem(folder: Path) -> Optional[str]:
+    """Why ``folder`` is not a job folder; ``None`` when it is one."""
+    if not (folder / JD_FILENAME).is_file():
+        return f"no {JD_FILENAME}"
+    try:
+        read_analysis(folder)
+    except (OSError, ValueError) as exc:
+        return f"no valid {ANALYSIS_FILENAME}: {exc}"
+    return None
 
 
-def classify(folder: Path) -> Tuple[Route, str]:
-    """Read a job folder and :func:`route` it."""
-    names = {p.name for p in folder.iterdir() if p.is_file()}
-    analysis = None
-    if ANALYSIS_FILENAME in names:
-        try:
-            analysis = read_analysis(folder)
-        except (OSError, ValueError) as exc:
-            return "error", f"{ANALYSIS_FILENAME} is not valid: {exc}"
-    return route(names, analysis, read_approval(folder))
-
-
-# --- the files themselves --------------------------------------------------
 def read_jd(folder: Path) -> str:
     """The posting, whatever bytes it arrived as."""
     return (folder / JD_FILENAME).read_bytes().decode("utf-8", errors="replace")
@@ -88,7 +51,7 @@ def parse_analysis(text: str) -> dict:
     """The analysis as the server wrote it. The one field the client acts on,
     ``should_apply``, has to be there."""
     analysis = json.loads(text)
-    if not isinstance(analysis, dict) or analysis.get("should_apply") not in _BY_SHOULD_APPLY:
+    if not isinstance(analysis, dict) or analysis.get("should_apply") not in SHOULD_APPLY:
         raise ValueError("no should_apply of YES, CHECK or NO")
     return analysis
 
@@ -98,8 +61,12 @@ def write_analysis(folder: Path, analysis: dict) -> None:
 
 
 def read_approval(folder: Path) -> Optional[str]:
-    path = folder / APPROVAL_FILENAME
-    return path.read_text(encoding="utf-8") if path.is_file() else None
+    """What ``approval_status.txt`` says, stripped and upper-cased; ``None``
+    without one (or for a folder that moved on while this looked)."""
+    try:
+        return (folder / APPROVAL_FILENAME).read_text(encoding="utf-8").strip().upper()
+    except (FileNotFoundError, NotADirectoryError):
+        return None
 
 
 def write_approval(folder: Path, decision: str) -> None:
@@ -111,9 +78,7 @@ __all__ = [
     "APPROVED",
     "DISCARDED",
     "PENDING",
-    "Route",
-    "route",
-    "classify",
+    "problem",
     "read_jd",
     "read_analysis",
     "parse_analysis",

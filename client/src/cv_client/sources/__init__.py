@@ -1,5 +1,5 @@
-"""Where job descriptions come from, outside the watched folder.
+"""Where job descriptions come from, outside the state folders.
 
-:mod:`.clipboard` reads the system clipboard for ``cv clipboard``; the
-stage that drops what it finds into the inbox is :class:`~cv_client.stages.listener.Feed`.
+:mod:`.clipboard` reads the system clipboard for ``cv clipboard``; what drops
+each posting it finds into ``incoming/`` is :class:`~cv_client.stages.feed.ClipboardFeed`.
 """

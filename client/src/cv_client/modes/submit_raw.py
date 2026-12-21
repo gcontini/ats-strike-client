@@ -27,7 +27,7 @@ from . import connect
 WANTED = {".pdf": ("cv", ""), ".json": ("step", "cv.json"), ".tex": ("step", "cv.tex")}
 
 
-def run(config: Config, jd_file: Path, outputs: List[Path], *, new: bool = False) -> int:
+def run(config: Config, jd_file: Path, outputs: List[Path]) -> int:
     jd_file = Path(jd_file).expanduser()
     if not jd_file.is_file():
         fail(f"no such file: {jd_file}")
@@ -62,9 +62,7 @@ def run(config: Config, jd_file: Path, outputs: List[Path], *, new: bool = False
     [server] = config.targets
     calls = connect([server], verbose=config.verbose)[server.name]
     try:
-        write_cv(
-            calls.api, server, {JD_FILE: jd_file.read_bytes()}, say=_say, store=store, new=new, verbose=config.verbose
-        )
+        write_cv(calls.api, server, {JD_FILE: jd_file.read_bytes()}, say=_say, store=store, verbose=config.verbose)
     except CVError as exc:
         where = f" (request {exc.request_id})" if exc.request_id else ""
         fail(f"{exc}{where}")

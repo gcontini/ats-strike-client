@@ -1,11 +1,8 @@
-"""``cv analysis`` — one posting in, its analysis out. Nothing else.
+"""``cv analysis`` — one posting in, its analysis out as JSON. Nothing else.
 
 No detection, no question, no CV: the posting goes straight to the analysis,
-by the ``--server_ver`` server or else the default. The result is printed as
-JSON, or written as a ``<Company>_<Title>`` folder holding ``job_description.txt`` and
-``analysis.json`` — the shape ``watch`` takes from its inbox, which is where
-``--out`` points by default. Everything else it says goes to stderr, so
-stdout is only ever the result.
+by the ``--server_ver`` server or else the default. Everything else it says
+goes to stderr, so stdout is only ever the result.
 """
 
 from __future__ import annotations
@@ -17,16 +14,12 @@ from pathlib import Path
 from ..api import CVError
 from ..config import Config
 from ..joblog import JobLog
-from ..stages.jobfolder import write_analysis
 from ..ui import fail
-from ..workspace import JD_FILENAME, staged_job, unstage
+from ..workspace import JD_FILENAME
 from . import connect
 
-#: What ``--output-format`` accepts.
-OUTPUT_FORMATS = ("json", "folder")
 
-
-def run(config: Config, jd_file: Path, out: Path, *, output_format: str = "json") -> int:
+def run(config: Config, jd_file: Path) -> int:
     jd_file = Path(jd_file).expanduser()
     if not jd_file.is_file():
         fail(f"no such file: {jd_file}")
@@ -46,18 +39,7 @@ def run(config: Config, jd_file: Path, out: Path, *, output_format: str = "json"
     if config.verbose:
         _report(log)
 
-    if output_format == "json":
-        print(json.dumps(reply.analysis, indent=2, ensure_ascii=False), flush=True)
-        return 0
-    analysis = reply.analysis
-    staged = staged_job(
-        Path(out).expanduser(),
-        str(analysis.get("company_name") or "unknown"),
-        str(analysis.get("job_title") or "unknown"),
-    )
-    (staged / JD_FILENAME).write_text(text, encoding="utf-8")
-    write_analysis(staged, analysis)
-    print(f"✅ {unstage(staged)}", flush=True)
+    print(json.dumps(reply.analysis, indent=2, ensure_ascii=False), flush=True)
     return 0
 
 

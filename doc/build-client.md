@@ -89,11 +89,10 @@ client, protocol and pipeline, no socket — is `tests/test_integration.py` in
 
 ## Adding a new way to feed it postings
 
-A source of job descriptions is a `JDSource`
-(`client/src/cv_client/stages/listener.py`): one method, `poll()`, that
-returns the next new text or `None`. The clipboard is one; a second — an IMAP
-folder, a browser extension, a queue — is a new file under
-`client/src/cv_client/sources/`, a thin mode that hands it to a
-`Listener`, and no change to the stages at all. `watch` and `submit` are not
-sources: `watch` reads its folder with its own inbox stage, and `submit` takes
-one file and runs the same stages once.
+Anything that writes a text file into `incoming/` feeds it: write it under a
+name starting with `.`, then rename it, so the watcher never reads half a
+file. A folder or a script can do that with no change to the client. A source
+that `cv clipboard` should poll for you is a `JDSource`
+(`client/src/cv_client/stages/feed.py`): one method, `poll()`, that returns
+the next new text or `None`, with a thin file under
+`client/src/cv_client/sources/`. The clipboard is the one there is.

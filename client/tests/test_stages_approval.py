@@ -1,24 +1,16 @@
-"""Stage 2: your answers, and how q and the end of input stop the loop."""
+"""The approval loop: your answers written into analyzed/, q, the end of input, --auto-exit."""
 
 from __future__ import annotations
 
 import json
-
 import threading
-import time
 
 import pytest
 
-from cv_client.stages.approval import (
-    Answer,
-    HumanApproval,
-    TerminalReviewer,
-    parse_answer,
-)
-from cv_client.stages.jobfolder import read_analysis
-from cv_client.stages.terminal import END_OF_INPUT, TaggedLog
+from cv_client.stages.approval import Answer, ApprovalLoop, TerminalReviewer, parse_answer
+from cv_client.stages.terminal import END_OF_INPUT
 
-from conftest import JD_TEXT, analysis, typed
+from conftest import JD_TEXT, analysis, make_job, typed
 
 
 class Scripted:
@@ -33,15 +25,19 @@ class Scripted:
         return self.answers.pop(0)
 
 
-def check_posting(processor, company="Acme Corp"):
-    folder = processor.submit(
-        JD_TEXT, analysis(should_apply="CHECK", company_name=company), TaggedLog(processor.console, "posting.txt")
-    )
+def pending(workspace, name="Acme_Corp_Head_of_IT", company="Acme Corp"):
+    folder = make_job(workspace.analyzed, name, should_apply="CHECK", approval="PENDING\n")
+    data = json.loads((folder / "analysis.json").read_text())
+    (folder / "analysis.json").write_text(json.dumps({**data, "company_name": company}))
     return folder
 
 
-def loop(processor, console, reviewer, keyboard=None, *, ask=True):
-    return HumanApproval(processor, reviewer, keyboard or typed(), console, ask=ask, poll_seconds=0.01)
+def loop(workspace, console, reviewer=None, keyboard=None, **kwargs):
+    return ApprovalLoop(workspace, reviewer or Scripted(), keyboard or typed(), console, poll_seconds=0.01, **kwargs)
+
+
+def status(folder):
+    return (folder / "approval_status.txt").read_text().strip()
 
 
 # --- what counts as an answer ----------------------------------------------------
@@ -69,107 +65,144 @@ def test_parse_answer(text, expected):
 
 
 # --- one posting ---------------------------------------------------------------------
-def test_y_approves_and_queues_it(processor, console):
-    folder = check_posting(processor)
-    approval = loop(processor, console, Scripted(Answer("approve")))
-
-    assert approval.review_one(processor.approvals.get_nowait()) is True
-    assert (folder / "approval_status.txt").read_text().strip() == "APPROVED"
-    assert processor.generations["v11"].get_nowait() == folder
-
-
-def test_a_pasted_url_approves_it_and_is_kept(processor, console):
-    folder = check_posting(processor)
-    loop(processor, console, Scripted(Answer("approve", url="https://jobs.example/42"))).review_one(
-        processor.approvals.get_nowait()
-    )
-    assert read_analysis(folder)["posting_url"] == "https://jobs.example/42"
+def test_y_writes_approved_and_leaves_the_move_to_the_watcher(workspace, console):
+    folder = pending(workspace)
+    assert loop(workspace, console, Scripted(Answer("approve"))).review_one(folder) is True
+    assert status(folder) == "APPROVED"
+    assert folder.parent == workspace.analyzed
+    assert "👍 you said yes" in (folder / "log.log").read_text()
 
 
-def test_d_discards_it(processor, console, workspace):
-    folder = check_posting(processor)
-    loop(processor, console, Scripted(Answer("discard"))).review_one(processor.approvals.get_nowait())
-
-    assert not folder.exists()
-    [kept] = workspace.discarded.glob("*/Acme_Corp_Head_of_IT")
-    assert (kept / "approval_status.txt").read_text().strip() == "DISCARDED"
+def test_a_pasted_url_approves_it_and_is_kept(workspace, console):
+    folder = pending(workspace)
+    loop(workspace, console, Scripted(Answer("approve", url="https://jobs.example/42"))).review_one(folder)
+    assert status(folder) == "APPROVED"
+    assert json.loads((folder / "analysis.json").read_text())["posting_url"] == "https://jobs.example/42"
 
 
-def test_q_leaves_the_posting_as_it_was(processor, console):
-    folder = check_posting(processor)
-    approval = loop(processor, console, Scripted(Answer("quit")))
-
-    assert approval.review_one(processor.approvals.get_nowait()) is False
-    assert (folder / "approval_status.txt").read_text().strip() == "PENDING"
-    assert processor.generations["v11"].empty()
+def test_n_writes_discarded(workspace, console):
+    folder = pending(workspace)
+    loop(workspace, console, Scripted(Answer("discard"))).review_one(folder)
+    assert status(folder) == "DISCARDED"
 
 
-def test_a_posting_broken_while_it_waited_is_filed_not_fatal(processor, console, workspace):
-    folder = check_posting(processor)
-    (folder / "analysis.json").write_text("{}")
+def test_q_leaves_the_posting_as_it_was(workspace, console):
+    folder = pending(workspace)
+    assert loop(workspace, console, Scripted(Answer("quit"))).review_one(folder) is False
+    assert status(folder) == "PENDING"
+
+
+def test_a_folder_that_moved_away_is_skipped(workspace, console):
+    folder = pending(workspace)
+    gone = folder.rename(workspace.approved / folder.name)
     reviewer = Scripted()
-
-    assert loop(processor, console, reviewer).review_one(processor.approvals.get_nowait()) is True
+    assert loop(workspace, console, reviewer).review_one(folder) is True
     assert reviewer.shown == []
-    [filed] = workspace.error.glob("*/Acme_Corp_Head_of_IT")
-    assert "cannot be shown any more" in (filed / "log.log").read_text()
+    assert status(gone) == "PENDING"
 
 
-def test_s_asks_again_after_the_others(processor, console):
-    check_posting(processor, "Alpha")
-    check_posting(processor, "Beta")
-    reviewer = Scripted(Answer("skip"), Answer("approve"), Answer("approve"))
-    approval = loop(processor, console, reviewer)
+def test_background_lines_wait_until_you_have_answered(workspace, console, capsys):
+    folder = pending(workspace)
 
-    for _ in range(3):
-        approval.review_one(processor.approvals.get_nowait())
-
-    assert reviewer.shown == ["Alpha", "Beta", "Alpha"]
-    assert processor.approvals.empty()
-
-
-def test_background_lines_wait_until_you_have_answered(processor, console, capsys):
-    folder = check_posting(processor)
-    capsys.readouterr()
-
-    class Interrupted(Scripted):
+    class Talks:
         def review(self, jd_text, analysis):
-            console.say("[other] a line from another thread")
-            print("the question", flush=True)
-            return super().review(jd_text, analysis)
+            console.say("a line from the CV writer")
+            print("the question")
+            return Answer("approve")
 
-    loop(processor, console, Interrupted(Answer("skip"))).review_one(folder)
+    loop(workspace, console, Talks()).review_one(folder)
     out = capsys.readouterr().out
-    assert out.index("the question") < out.index("a line from another thread")
+    assert out.index("the question") < out.index("a line from the CV writer")
 
 
-# --- the loop --------------------------------------------------------------------------
-def test_q_while_nothing_is_waiting_stops_the_loop(processor, console, capsys):
-    approval = loop(processor, console, Scripted(), typed("hello", "q"))
-    approval.run(threading.Event())
-    assert "nothing is waiting for you" in capsys.readouterr().out
+# --- the loop ------------------------------------------------------------------------
+def test_the_loop_asks_about_each_pending_posting_in_turn(workspace, console):
+    pending(workspace, "A_Job", "Alpha")
+    pending(workspace, "B_Job", "Beta")
+    make_job(workspace.analyzed, "C_Job", should_apply="CHECK")  # not marked PENDING yet: not asked
+    reviewer = Scripted(Answer("approve"), Answer("quit"))
+    loop(workspace, console, reviewer).run(threading.Event())
+    assert reviewer.shown == ["Alpha", "Beta"]
 
 
-def test_the_end_of_input_quits_when_there_is_someone_to_ask(processor, console):
-    loop(processor, console, Scripted(), typed()).run(threading.Event())
+def test_s_asks_again_after_the_others(workspace, console):
+    pending(workspace, "A_Job", "Alpha")
+    pending(workspace, "B_Job", "Beta")
+    reviewer = Scripted(Answer("skip"), Answer("skip"), Answer("discard"), Answer("quit"))
+    loop(workspace, console, reviewer).run(threading.Event())
+    assert reviewer.shown == ["Alpha", "Beta", "Alpha", "Beta"]
 
 
-def test_with_yes_the_end_of_input_is_ignored(processor, console):
-    """An unattended run may have no keyboard at all: it runs until stopped."""
+def test_q_while_nothing_is_waiting_stops_the_loop(workspace, console):
+    loop(workspace, console, keyboard=typed("hello", "q")).run(threading.Event())
+
+
+def test_the_end_of_input_quits_when_there_is_someone_to_ask(workspace, console):
+    loop(workspace, console).run(threading.Event())
+
+
+def test_with_yes_nothing_is_asked_and_the_end_of_input_is_ignored(workspace, console):
+    pending(workspace)
     stop = threading.Event()
+    reviewer = Scripted()
+    approval = loop(workspace, console, reviewer, ask=False)
     timer = threading.Timer(0.2, stop.set)
     timer.start()
-    started = time.monotonic()
-    loop(processor, console, Scripted(), typed(), ask=False).run(stop)
-    assert time.monotonic() - started >= 0.2
+    approval.run(stop)
+    assert reviewer.shown == []
 
 
-def test_the_loop_asks_about_each_posting_in_turn(processor, console):
-    check_posting(processor, "Alpha")
-    check_posting(processor, "Beta")
-    reviewer = Scripted(Answer("approve"), Answer("quit"))
-    loop(processor, console, reviewer).run(threading.Event())
-    assert reviewer.shown == ["Alpha", "Beta"]
+def test_a_stopped_watcher_ends_the_loop(workspace, console):
+    stop = threading.Event()
+    stop.set()
+    loop(workspace, console, keyboard=typed("never read")).run(stop)
+
+
+def test_the_clipboard_is_read_once_per_turn(workspace, console):
+    class Feed:
+        polls = 0
+
+        def poll(self):
+            Feed.polls += 1
+
+    pending(workspace)
+    loop(workspace, console, Scripted(Answer("quit")), feed=Feed()).run(threading.Event())
+    assert Feed.polls == 1, "read, then the question"
+
+
+# --- --auto-exit -----------------------------------------------------------------------
+def test_auto_exit_with_nothing_to_do_returns_at_once(workspace, console):
+    loop(workspace, console, keyboard=typed(), auto_exit=True).run(threading.Event())
+
+
+def test_auto_exit_asks_once_and_a_skipped_posting_stays_pending(workspace, console):
+    folder = pending(workspace)
+    reviewer = Scripted(Answer("skip"))
+    loop(workspace, console, reviewer, auto_exit=True).run(threading.Event())
+    assert reviewer.shown == ["Acme Corp"]
+    assert status(folder) == "PENDING"
+
+
+@pytest.mark.parametrize(
+    "where",
+    ["incoming", "approved", "analyzed"],
+)
+def test_auto_exit_waits_while_anything_is_on_its_way(workspace, console, where):
+    if where == "analyzed":
+        make_job(workspace.analyzed, "Fresh", should_apply="YES")  # not moved on yet
+    else:
+        make_job(getattr(workspace, where), "Busy")
+    assert loop(workspace, console, ask=False, auto_exit=True).finished() is False
+
+
+def test_auto_exit_with_yes_does_not_wait_for_pending_postings(workspace, console):
+    pending(workspace)
+    assert loop(workspace, console, ask=False, auto_exit=True).finished() is True
+
+
+def test_auto_exit_does_not_wait_for_approved_when_nothing_writes_cvs(workspace, console):
+    make_job(workspace.approved, "Waits")
+    assert loop(workspace, console, ask=False, auto_exit=True, approving=False).finished() is True
 
 
 # --- the terminal ----------------------------------------------------------------------

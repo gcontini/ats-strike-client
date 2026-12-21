@@ -1,9 +1,8 @@
-"""The output tree: naming, moves, and what recovery finds."""
+"""The output tree: naming, the moves between the state folders, a server's files in a job."""
 
 from __future__ import annotations
 
 import pytest
-
 from cv_contracts import StoreItem
 
 from cv_client.joblog import JobLog
@@ -13,6 +12,8 @@ from cv_client.workspace import (
     Workspace,
     day,
     sanitize_name,
+    staged_job,
+    unstage,
 )
 
 from conftest import NAME, PDF, make_job, make_server
@@ -23,52 +24,58 @@ def ws(tmp_path) -> Workspace:
     return Workspace(tmp_path / "out").ensure()
 
 
-def loose(ws, name="26-09-28-16-13-16_posting.txt", text="a posting"):
-    """A loose file in working/, as older clients left them."""
-    path = ws.working / name
+def loose(ws, name="posting.txt", text="a posting"):
+    """A posting dropped into incoming/."""
+    path = ws.incoming / name
     path.write_text(text)
     return path
 
 
-def test_ensure_builds_the_four_folders(ws):
-    assert sorted(p.name for p in ws.root.iterdir()) == ["CV", "discarded", "error", "working"]
+def folder(parent, name="Acme_Corp_Head_of_IT"):
+    path = parent / name
+    path.mkdir(parents=True)
+    (path / "job_description.txt").write_text("a posting")
+    return path
 
 
-def test_delivery_goes_into_a_daily_folder(ws):
-    job = ws.new_job("Acme Corp", "Head of IT")
-    delivered = ws.deliver(job)
-    assert delivered.parent.name == day()
-    assert delivered.parent.parent == ws.cv
-    assert delivered.name == "Acme_Corp_Head_of_IT"
+def test_ensure_builds_one_folder_per_state(ws):
+    assert sorted(p.name for p in ws.root.iterdir()) == [
+        "CV",
+        "analyzed",
+        "approved",
+        "discarded",
+        "error",
+        "incoming",
+    ]
 
 
-def test_a_second_run_of_the_same_job_does_not_overwrite_the_first(ws):
-    first = ws.deliver(ws.new_job("Acme", "Head of IT"))
-    second = ws.deliver(ws.new_job("Acme", "Head of IT"))
-    assert first.exists() and second.exists()
+def test_each_move_keeps_the_folder_s_name(ws):
+    analysed = ws.to_analyzed(folder(ws.incoming))
+    assert analysed == ws.analyzed / "Acme_Corp_Head_of_IT"
+    approved = ws.approve(analysed)
+    assert approved == ws.approved / "Acme_Corp_Head_of_IT"
+    assert (approved / "job_description.txt").read_text() == "a posting"
+
+
+def test_delivery_and_discards_go_into_a_daily_folder(ws):
+    assert ws.deliver(folder(ws.approved)).parent == ws.cv / day()
+    assert ws.discard(folder(ws.analyzed)).parent == ws.discarded / day()
+
+
+def test_a_move_never_replaces_a_folder_of_the_same_name(ws):
+    first = ws.deliver(folder(ws.approved))
+    second = ws.deliver(folder(ws.approved))
     assert first != second
-
-
-def test_a_new_job_never_replaces_one_in_flight(ws):
-    """A CV is written while the next posting is filed: a clash of names must
-    not delete the folder that got there first."""
-    first = ws.new_job("Acme Corp", "Head of IT")
-    (first / "job_description.txt").write_text("the first posting")
-    second = ws.new_job("Acme Corp", "Head of IT")
-
-    assert first.name == "Acme_Corp_Head_of_IT"
     assert second.name == "Acme_Corp_Head_of_IT_2"
-    assert (first / "job_description.txt").read_text() == "the first posting"
-    assert second.is_dir() and not any(second.iterdir())
+    assert ws.to_analyzed(folder(ws.incoming)).name == "Acme_Corp_Head_of_IT"
+    assert ws.to_analyzed(folder(ws.incoming)).name == "Acme_Corp_Head_of_IT_2"
 
 
-def test_working_jobs_lists_only_analysed_folders(ws):
-    analysed = ws.new_job("Acme", "Head of IT")
-    (analysed / "analysis.json").write_text("{}")
-    ws.new_job("Other", "Job")  # no analysis.json yet
-    loose(ws)
-
-    assert ws.working_jobs() == [analysed]
+def test_a_staged_job_is_hidden_until_it_is_unstaged_under_a_free_name(ws):
+    folder(ws.analyzed)
+    staged = staged_job(ws.analyzed, "Acme Corp", "Head of IT")
+    assert staged.name == ".Acme_Corp_Head_of_IT"
+    assert unstage(staged) == ws.analyzed / "Acme_Corp_Head_of_IT_2", "the one already there stays"
 
 
 def test_error_goes_into_a_daily_folder(ws):
@@ -92,25 +99,14 @@ def test_error_replaces_a_file_of_the_same_name(ws):
 
 
 def test_error_replaces_a_folder_of_the_same_name(ws):
-    stamped = "26-09-28-16-13-16_Acme_Head_of_IT"
-    first = ws.working / stamped
-    first.mkdir()
+    first = folder(ws.approved)
     (first / "old.txt").write_text("stale")
     ws.to_error(first)
-    second = ws.working / stamped
-    second.mkdir()
-    (second / "job_description.txt").write_text("fresh")
 
-    failed = ws.to_error(second)
+    failed = ws.to_error(folder(ws.approved))
 
-    assert [p.name for p in failed.parent.iterdir()] == [stamped]
+    assert [p.name for p in failed.parent.iterdir()] == ["Acme_Corp_Head_of_IT"]
     assert sorted(p.name for p in failed.iterdir()) == ["job_description.txt"], "not nested, not merged"
-
-
-def test_error_adds_no_timestamp(ws):
-    job = ws.new_job("Acme", "Head of IT")
-    failed = ws.to_error(job)
-    assert failed.name == "Acme_Head_of_IT"
 
 
 @pytest.mark.parametrize(
@@ -134,7 +130,7 @@ STEM = Artifacts(NAME, "Head of IT").stem
 
 @pytest.fixture
 def job(tmp_path):
-    return make_job(tmp_path / "working")
+    return make_job(tmp_path / "approved")
 
 
 @pytest.fixture
@@ -231,5 +227,5 @@ def test_what_a_server_is_sent_is_the_posting_its_analysis_and_its_own_files(job
 
 
 def test_a_bare_posting_is_sent_as_jd_txt_alone(tmp_path, v05):
-    job = make_job(tmp_path / "working", with_analysis=False)
+    job = make_job(tmp_path / "approved", with_analysis=False)
     assert list(JobFiles(job, v05).outgoing()) == ["job_description.txt"]

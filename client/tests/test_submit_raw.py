@@ -85,11 +85,6 @@ def test_log_lines_show_with_verbose_only(here, config, apis, capsys):
     assert "  v11 2026-01-15T09:00:05 INFO    [run] Σ 1 model call(s)" in (capsys.readouterr().out)
 
 
-def test_new_writes_the_cv_again(here, config, api, apis):
-    assert submit_raw.run(config, here, [], new=True) == 0
-    assert api.calls == ["acknowledge", "create_cv", "events", "acknowledge"]
-
-
 def test_a_missing_posting_stops_before_the_server(config, api, apis, tmp_path):
     with pytest.raises(SystemExit):
         submit_raw.run(config, tmp_path / "nope.txt", [])

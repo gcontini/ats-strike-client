@@ -71,18 +71,50 @@ A second server — another version, say — is a second section, `[servers.v05]
 with its own `url` and a `folder` of its own or the same one (and
 `default_server = "v11"` says which analyses postings); `--server_ver v11
 --server_ver v05` then writes one CV with each. The section name is the
-`--server_ver` name and the suffix of that server's PDFs. Coming from an older
-client: move your files into a server folder, and your `server_url`, `token`,
-`pages` and `[extra_body.*]` into its `cv.toml` section (as `url`, `token`,
-`[servers.<name>.settings] pages` and `[servers.<name>.settings.extra_body.*]`).
-Coming from a client that read a `server.toml` in each folder: move each one's
-keys into a `[servers.<folder name>]` section with `folder = "<folder name>"`,
-and delete it. The full rules are in
+`--server_ver` name and the suffix of that server's PDFs. The full rules are in
 [`doc/client.md`](../doc/client.md#configuration).
 
 ---
 
+## How it works
+
+`watch`, `clipboard` and `submit` work in `--out` (the current folder by
+default), which holds one folder per state. The folder a posting is in is its
+state:
+
+```
+incoming/  →  analyzed/  →  approved/  →  CV/<day>/
+                  │
+                  ├── CHECK: PENDING, waiting for your answer
+                  └── NO, or you said no  →  discarded/<day>/
+
+not a posting, or a call failed  →  error/<day>/
+```
+
+- **`incoming/`**: drop a posting here, as a text file. It is analysed by the
+  default server and filed under `analyzed/<Company>_<Title>/`. An analysed job
+  folder can be dropped in too — one from `error/`, to retry it.
+- **`analyzed/`**: `should_apply` YES goes on to `approved/`, NO to
+  `discarded/`. CHECK is shown to you: `y` (or paste the posting URL) = write
+  the CV, `n`/`d` = discard, `s` = ask again later, `q` = quit.
+- **`approved/`**: each server writes its CV, then the folder goes to `CV/`.
+
+All three run side by side: CVs are written while the next posting is analysed
+and while you read the one in front of you. `q` lets the running work finish,
+then quits; Ctrl-C stops at once. Either way the next start carries on from the
+folders. The full rules are in [`doc/client.md`](../doc/client.md#the-state-folders).
+
 ## The modes
+
+### `watch` — drop files into a folder
+
+```bash
+cv watch --out ~/applications
+```
+
+The state folders, until you quit. With `--yes` nothing is asked, and CHECK
+postings wait in `analyzed/` for a run without it. With `--auto-exit` it quits
+once nothing is left to do.
 
 ### `clipboard` — copy a posting, get a CV
 
@@ -90,45 +122,21 @@ and delete it. The full rules are in
 cv clipboard --out ~/applications
 ```
 
-`watch`, with the clipboard as a second way in. When you copy something that
-looks like a posting, it is saved into `--in` (`./incoming` by default) as
-`clipboard-<date-time>.txt`. From there it goes exactly as a file you dropped
-into `watch` would: YES gets its CV without a question, CHECK is shown to you,
-NO goes to `discarded/`. Text that does not look like a posting is never
-written anywhere. Files dropped into `--in` are read too, and whatever a
-previous run left in `working/` is picked up by itself at startup.
+`watch`, and each posting you copy is written into `incoming/`. Text that does
+not look like a posting is never written anywhere.
 
 On Linux the clipboard needs a helper: `apt install xclip` (X11) or
 `wl-clipboard` (Wayland). On Windows and macOS it works as-is.
 
-### `watch` — drop files into a folder
-
-```bash
-cv watch --in ~/Downloads/postings --out ~/applications
-```
-
-Every `.txt` dropped into `--in` is checked and analysed, then deleted from
-`--in`. The analysis decides what happens next: `should_apply` YES gets its CV
-without a question, CHECK is shown to you (`y` = write the CV, `n`/`d` = discard,
-`s` = ask again later), NO goes to `discarded/`. CVs are written in the
-background while you read the next posting. Anything that is not a posting
-goes to `error/<day>/`; a posting that fails again the same day replaces its earlier copy. An analysed job folder can be
-dropped in too, to retry one from `error/` for instance.
-
-`q` lets the running work finish, then quits; Ctrl-C stops at once. Whatever
-a previous run left in `working/` is picked up by itself at startup. With
-`--yes` nothing is asked, and CHECK postings wait in `working/` for a run
-without it. The full rules are in [`doc/client.md`](../doc/client.md).
-
 ### `submit` — one file, once
 
 ```bash
-cv submit posting.txt --out ~/applications --yes
+cv submit posting.txt --out ~/applications
 ```
 
-Analysed and asked about — whatever its `should_apply` says — then the CVs are
-written right there, and it exits once the folder is filed. The file
-you name is **read**, never moved — unlike `watch`, which empties the folder it is watching.
+Copies `posting.txt` into `incoming/` (the file you name is never moved), then
+runs `watch --auto-exit` with the same flags: it exits once the posting is
+filed — and whatever else was waiting in the folders.
 
 ### `submit-raw` — just the CV, right here
 
@@ -154,20 +162,12 @@ rather than replacing it.
 
 ```bash
 cv analysis --in posting.txt
-cv analysis --in posting.txt --output-format folder
 ```
 
-The analysis and nothing else: no detection, no question, no CV. The default
-server makes it, or the one `--server_ver` names (then the default is not
-used). It needs `candidate_profile.json` and `candidate_preferences.md` in
-that server's folder, and costs one model call. With `--output-format json` (the default) the analysis is printed on
-stdout — nothing else is, so it pipes straight into `jq`. With `folder` it
-writes `<Company>_<Title>/` holding `job_description.txt` and `analysis.json` into `--out`,
-which defaults to `incoming/` under `--data-dir` (or the current folder): the
-shape `watch` takes from its input folder, and the folder it watches by
-default. A folder of the same name is replaced. It is written as
-`.<Company>_<Title>/` and renamed once both files are in, so a `watch` running
-on it never picks up half a job. Failures go to stderr.
+The analysis and nothing else, printed as JSON on stdout — nothing else is, so
+it pipes straight into `jq`. The default server makes it, or the one
+`--server_ver` names. It needs `candidate_profile.json` and
+`candidate_preferences.md` in that server's folder, and costs one model call.
 
 ### `render` — compile an edited CV
 
@@ -194,9 +194,7 @@ Every CV is a session on the server, kept until the client has saved its
 files: run the same posting again after a crash or a lost connection and the
 server replays it instead of writing — and charging for — a new one. `reset`
 deletes every session the default server still has — or each `--server_ver`
-one's — except one still being written.
-`--new` on any of the four CV modes does the same for one posting: it writes
-the CV again.
+one's — except one still being written, so the next run writes the CV again.
 
 ### `version` — which build is this
 
@@ -214,24 +212,21 @@ run prints the first line at startup.
 
 | Flag | Applies to | What it does |
 |---|---|---|
-| `--server_ver NAME` | clipboard, watch, submit, reset | A `[servers.<name>]` section of `cv.toml`; repeatable. Each named one writes its own CV; the default still analyses. Default: the default server alone. |
+| `--server_ver NAME` | clipboard, watch, submit, reset | A `[servers.<name>]` section of `cv.toml`; repeatable. Each named one writes its own CV, one after the other; the default still analyses. Default: the default server alone. |
 | `--server_ver NAME` | analysis, render, submit-raw | Once: the server to use instead of the default. |
-| `--out DIR` | clipboard, watch, submit | The output folder. Default: the current folder. |
+| `--out DIR` | clipboard, watch, submit | The folder holding the state folders. Default: the current folder. |
 | `-o FILE` | submit-raw | Where to write one output: `.pdf`, `.json` or `.tex`. Repeatable. |
-| `--in DIR` | watch, clipboard | The folder to watch; clipboard saves what you copy into it. Default: `./incoming` (created if missing). |
 | `--in FILE` | analysis | The posting to analyse. Required. |
-| `--output-format json\|folder` | analysis | Print the analysis as JSON (default), or write `<Company>_<Title>/` with `job_description.txt` and `analysis.json` into `--out`. |
-| `--out DIR` | analysis | Where `folder` writes. Default: `<data-dir>/incoming`. |
 | `--cover-letter no\|yes` | clipboard, watch, submit | Also write a cover letter. Default `no`. |
-| `--generate-cv yes\|no` | clipboard, watch, submit | Write the CV. Default `yes`. With `no`, `--cover-letter yes` writes only the letter; otherwise approved postings wait in `working/`. |
-| `--yes` | clipboard, watch, submit | Never ask. Unattended runs spend tokens on their own. In `submit`: the posting is submitted. In `watch` and `clipboard`: YES gets its CV, NO is discarded, CHECK waits in `working/` as `PENDING`. |
+| `--generate-cv yes\|no` | clipboard, watch, submit | Write the CV. Default `yes`. With `no`, `--cover-letter yes` writes only the letter; otherwise approved postings wait in `approved/`. |
+| `--yes` | clipboard, watch, submit | Never ask. Unattended runs spend tokens on their own. CHECK postings wait in `analyzed/` as `PENDING`. |
+| `--auto-exit` | watch | Quit once nothing is left to do. `submit` always does. |
 | `--no-xlsx` | clipboard, watch, submit | Do not record delivered CVs in the spreadsheet. |
-| `--new` | clipboard, watch, submit, submit-raw | Write the CV again even when the server still has a run for the same posting, which is otherwise replayed. |
 | `--config FILE`, `--data-dir DIR` | all | Use a specific `cv.toml`, or the one in this folder instead of the current one. |
 | `-v`, `--verbose` | all | Print `version x.y.z` at startup; while a CV is being written, print what the server reports about each step it finishes — what it produced, tokens, thinking tokens, elapsed — and every line it logs, one per model call. |
 
-`-v`, `--config` and `--data-dir` work on either side of the mode name: `cv -v submit posting.txt
---out ~/applications` and `cv submit -v …` do the same thing.
+`-v`, `--config` and `--data-dir` work on either side of the mode name: `cv -v submit posting.txt`
+and `cv submit -v posting.txt` do the same thing.
 
 ---
 
@@ -239,21 +234,21 @@ run prints the first line at startup.
 
 ```
 ~/applications/
+├── incoming/  analyzed/  approved/      the postings on their way
 ├── CV/
 │   └── 26-01-15/
 │       └── Acme_Corp_Head_of_IT/
 │           ├── cv_jordan_rivera_head_of_it.pdf       the default server's CV
 │           ├── cv_jordan_rivera_head_of_it_v05.pdf   another server's, its name at the end
 │           ├── analysis.json            match score, salary, skills, gaps
-│           ├── job_description.txt                   the posting (or its original filename)
+│           ├── job_description.txt      the posting
 │           ├── cover_letter.txt         with --cover-letter
 │           ├── log.log                  every step, and each server's own lines
 │           ├── v11/                     cv.json (the content), cv.tex, steps/*.json,
 │           │                            the images cv.tex includes
 │           └── v05/                     the same, from v05
-├── discarded/26-01-15/…                 postings you said no to, analysis kept
+├── discarded/26-01-15/…                 postings you or the analysis said no to
 ├── error/26-01-15/…                     rejected or failed, with a .log beside it
-├── working/                             in flight, or waiting for you
 └── applications.xlsx                    one row per delivered CV
 ```
 
@@ -292,10 +287,8 @@ failed attempts included.
 | `no default_server is set in cv.toml` | With more than one server configured, set `default_server = "v11"` (a section name) in `cv.toml`. |
 | `no clipboard here: neither DISPLAY nor WAYLAND_DISPLAY…` | Install `xclip` or `wl-clipboard`, or use `watch` instead — it needs no clipboard. |
 | `429` / `all job slots are busy` | The server is at capacity. Try again shortly. |
-| `[clipboard] ✗ not a job description (412 chars, nothing kept)` | What you copied is a fragment, not a posting. Nothing was written or sent anywhere. |
-| A posting you wanted lands in `error/` | Read the `.log` beside it: for a CV it holds every line the server logged. A wrong "not a job description" verdict usually means the copy grabbed only part of the page. |
+| `✗ not a job description (412 chars, nothing kept)` | What you copied is a fragment, not a posting. Nothing was written or sent anywhere. |
+| A posting you wanted lands in `error/` | Read the `.log` beside it: for a CV it holds every line the server logged. Move it back into `incoming/` to retry. |
 | You need more than the error line | The job's `log.log` has every line each server logged for it; beyond that, the server's own log has it under the request id the error names. |
-| The client died while a CV was being written | Run the same posting again: the server replays the run instead of writing a new CV. `--new` writes it again. |
-| `working/` is not empty | A previous run stopped mid-job, a CV was still queued when you pressed `q`, or a posting waits for your answer (its `approval_status.txt` says `PENDING`). `watch` and `clipboard` pick everything up by themselves at startup. |
-
-
+| The client died while a CV was being written | Start it again: the posting is still in `approved/`, and the server replays the run instead of writing a new CV. `cv reset` first writes it again. |
+| `analyzed/` is not empty when it exits | Those are CHECK postings waiting for your answer: run `watch` without `--yes`. |

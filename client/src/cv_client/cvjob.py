@@ -59,7 +59,7 @@ def write_cv(
         _drop(api, request_id)
     session = api.create_cv(server.pack(), job, server.settings, request_id).data
     if session.reattached:
-        say("   ↺ this posting already has a run on the server: replaying it (--new starts over)")
+        say("   ↺ this posting already has a run on the server: replaying it (cv reset starts over)")
     if verbose:
         say(f"   session: {request_id}")
 
@@ -108,7 +108,7 @@ def _follow(
 
 
 def _drop(api: CVApi, request_id: str) -> None:
-    """--new: acknowledge whatever the posting already has on the server."""
+    """``new``: acknowledge whatever the posting already has on the server."""
     try:
         api.acknowledge(request_id)
     except CVError as exc:
@@ -116,8 +116,7 @@ def _drop(api: CVApi, request_id: str) -> None:
             return
         if exc.status == 409:
             raise CVError(
-                "this posting's CV is still being written on the server — run it "
-                "without --new to follow it, or once it has finished",
+                "this posting's CV is still being written on the server: it cannot be dropped until it has finished",
                 status=409,
                 request_id=request_id,
             ) from exc

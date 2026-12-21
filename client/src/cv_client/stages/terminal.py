@@ -59,8 +59,8 @@ class Console:
 class TaggedLog(JobLog):
     """A job's ``log.log``, echoed on the console under the job's name.
 
-    Several stages write to one job's log over its life — the inbox, then the
-    CV writer, maybe on a later run — so it is appended to, never rewritten.
+    Several stages write to one job's log over its life — incoming, analyzed,
+    approved, maybe on a later run — so it is appended to, never rewritten.
     """
 
     def __init__(self, console: Console, tag: str) -> None:

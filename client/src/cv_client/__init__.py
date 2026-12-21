@@ -5,10 +5,11 @@ the writing. Nothing here calls a model, and nothing here knows what a
 server's files mean: it sends each server its folder and stores what it is
 told to store.
 
-- ``cli`` / ``modes`` — what it does: clipboard, watch, submit, submit-raw,
+- ``cli`` / ``modes`` — what it does: watch, clipboard, submit, submit-raw,
   analysis, render, reset, version.
-- ``sources`` — where postings come from. The modes differ only in this.
-- ``stages`` — the steps a posting goes through, once, for all of them.
+- ``stages`` — the state folders a posting moves through, a watcher on each,
+  and the loop that asks you.
+- ``sources`` — the clipboard.
 - ``workspace`` — the output tree, every move inside it, and each server's
   files in a job folder.
 - ``api`` — the only module that knows HTTP; ``cvjob`` follows a CV session.

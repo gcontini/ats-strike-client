@@ -1,17 +1,21 @@
 """The output folder and every move inside it.
 
-One directory holds the whole workflow::
+One directory holds the whole workflow, and the folder a posting is in is its
+state::
 
     <out>/
-        working/      in flight, and nothing else
-        error/        rejected or failed, by day
-        discarded/    you said no, by day
+        incoming/     new postings: a text file, or a job folder to take as it is
+        analyzed/     analysed; a CHECK one waits here, PENDING, for your answer
+        approved/     waiting for its CV
         CV/           delivered, by day
+        discarded/    should_apply NO, or you said no, by day
+        error/        rejected or failed, by day
         applications.xlsx
 
-A job is assembled under ``working/`` and moved into place in one step when it
-is finished, so a folder under ``CV/`` is never half-written. This module owns
-every path and every move; nothing else in the client builds a path by hand.
+Every move is a rename, so a folder is always wholly in one place. One that is
+written rather than moved is written under a hidden ``.name`` first, and
+renamed once it is complete. This module owns every path and every move;
+nothing else in the client builds a path by hand.
 
 Inside a job folder each server has a subfolder of its own, named after it,
 holding what it stored for the job; the PDFs sit at the top::
@@ -34,7 +38,7 @@ import shutil
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
 from cv_contracts import StoreItem
 
@@ -72,7 +76,7 @@ def job_name(company: str, title: str) -> str:
 def staged_job(parent: Path, company: str, title: str) -> Path:
     """An empty ``<parent>/.<Company>_<Title>``, to be filled before it is shown.
 
-    The dot keeps ``watch`` away from it while it is being written: hidden
+    The dot keeps the watchers away from it while it is being written: hidden
     entries are skipped. :func:`unstage` gives it its real name. A leftover
     from a run that died half-way is emptied first.
     """
@@ -83,9 +87,8 @@ def staged_job(parent: Path, company: str, title: str) -> Path:
 
 
 def unstage(staged: Path) -> Path:
-    """``.<name>`` becomes ``<name>``, replacing whatever already has that name."""
-    target = staged.with_name(staged.name[1:])
-    _clear(target)
+    """``.<name>`` becomes ``<name>``, or ``<name>_2`` and on when that is taken."""
+    target = free(staged.with_name(staged.name[1:]))
     staged.rename(target)
     return target
 
@@ -242,34 +245,34 @@ class Workspace:
 
     def __init__(self, root: Path) -> None:
         self.root = Path(root).expanduser().resolve()
-        self.working = self.root / "working"
-        self.error = self.root / "error"
-        self.discarded = self.root / "discarded"
+        self.incoming = self.root / "incoming"
+        self.analyzed = self.root / "analyzed"
+        self.approved = self.root / "approved"
         self.cv = self.root / "CV"
+        self.discarded = self.root / "discarded"
+        self.error = self.root / "error"
 
     def ensure(self) -> "Workspace":
-        for directory in (self.working, self.error, self.discarded, self.cv):
+        for directory in (self.incoming, self.analyzed, self.approved, self.cv, self.discarded, self.error):
             directory.mkdir(parents=True, exist_ok=True)
         return self
 
-    # --- intake -------------------------------------------------------------
-    def new_job(self, company: str, title: str) -> Path:
-        """A fresh ``working/<Company>_<Title>`` that never replaces another.
+    # --- between the states -------------------------------------------------
+    def to_analyzed(self, folder: Path) -> Path:
+        """A job folder from ``incoming/``: ``analyzed/<name>``."""
+        return self._move_into(folder, self.analyzed)
 
-        A folder of the same name is left alone and this one gets a ``_2``
-        suffix: that name can belong to a job whose CV is still being written.
-        """
-        job = free(self.working / job_name(company, title))
-        job.mkdir(parents=True)
-        return job
+    def approve(self, folder: Path) -> Path:
+        """Approved: ``approved/<name>``, to have its CV written."""
+        return self._move_into(folder, self.approved)
 
-    # --- outcomes -----------------------------------------------------------
+    # --- the final states ---------------------------------------------------
     def deliver(self, job: Path) -> Path:
-        """Finished: ``CV/<day>/<Company>_<Title>``."""
+        """Finished: ``CV/<day>/<name>``."""
         return self._move_into(job, self.cv / day())
 
     def discard(self, job: Path) -> Path:
-        """You said no: ``discarded/<day>/<Company>_<Title>``."""
+        """Not applying: ``discarded/<day>/<name>``."""
         return self._move_into(job, self.discarded / day())
 
     def to_error(self, entry: Path) -> Path:
@@ -285,17 +288,9 @@ class Workspace:
         shutil.move(str(entry), str(target))
         return target
 
-    # --- history ------------------------------------------------------------
-    def jobs_in(self, parent: Path) -> List[Path]:
-        """Every analysed job under ``CV/`` or ``discarded/`` (``<day>/<job>``)."""
-        return sorted(p.parent for p in parent.glob(f"*/*/{ANALYSIS_FILENAME}"))
-
-    def working_jobs(self) -> List[Path]:
-        """Every analysed job still in flight: ``working/<job>``."""
-        return sorted(p.parent for p in self.working.glob(f"*/{ANALYSIS_FILENAME}"))
-
     # --- helpers ------------------------------------------------------------
     def _move_into(self, entry: Path, parent: Path) -> Path:
+        """``parent/<name>``, never replacing what is there: ``<name>_2`` and on."""
         parent.mkdir(parents=True, exist_ok=True)
         target = free(parent / entry.name)
         shutil.move(str(entry), str(target))

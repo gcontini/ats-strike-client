@@ -17,9 +17,9 @@ from .config import COVER_LETTER_MODES, ConfigError, load_config, server_names
 from .modes import analysis as analysis_mode
 from .modes import render as render_mode
 from .modes import reset as reset_mode
-from .modes import version as version_mode
 from .modes import submit as submit_mode
 from .modes import submit_raw as submit_raw_mode
+from .modes import version as version_mode
 from .modes import watch as watch_mode
 from .ui import fail, warn
 
@@ -33,28 +33,29 @@ files:
   get. The default_server named in cv.toml analyses each posting and writes
   the cover letter.
 
-  --out defaults to the current folder, and the --in of watch and clipboard
-  to ./incoming (created if missing). analysis --out defaults to
-  <data-dir>/incoming, where watch picks its folders up.
+folders:
+  --out (default: the current folder) holds a folder per state, and the folder
+  a posting is in is its state: incoming/ -> analyzed/ -> approved/ -> CV/,
+  or discarded/ or error/. Drop a posting, or a job folder to retry, into
+  incoming/; a CHECK posting waits in analyzed/, PENDING, for your answer.
 
 servers:
   Without --server_ver only the default server writes CVs. With it, the named
-  servers write one each, side by side, and the default still analyses.
+  servers write one each, one after the other, and the default still analyses.
 
 examples:
-  cv clipboard --out ~/applications
-  cv watch --in ~/Downloads/jds --out ~/applications --cover-letter yes
-  cv watch --server_ver v11 --server_ver v05
-  cv submit posting.txt --out ~/applications --yes
-  cv submit posting.txt analysis.json --out ~/applications
+  cv watch --out ~/applications
+  cv clipboard --cover-letter yes
+  cv watch --yes --auto-exit --server_ver v11 --server_ver v05
+  cv submit posting.txt
   cv submit-raw posting.txt -o cv.pdf -o cv.json
-  cv analysis --in posting.txt --output-format folder
+  cv analysis --in posting.txt
   cv render ~/applications/CV/26-01-15/Acme_Head_of_IT/v11/cv.json
   cv reset
 
 a CV is a session on the server, kept until its files are saved: running the
-same posting again replays it instead of paying for a new one. --new writes
-it again; reset drops every session the server keeps.
+same posting again replays it instead of paying for a new one. reset drops
+every session the server keeps, so the next run writes it again.
 """
 
 
@@ -129,19 +130,12 @@ def build_parser(names: Sequence[str] = (), default: Optional[str] = None) -> ar
 
     modes = parser.add_subparsers(dest="mode", required=True, metavar="MODE")
 
-    def add_new_flag(sub: argparse.ArgumentParser) -> None:
+    def add_watch_flags(sub: argparse.ArgumentParser) -> None:
         sub.add_argument(
-            "--new",
-            action="store_true",
-            help="Write the CV again even if the server still has a run "
-            "for the same posting (by default it is replayed).",
-        )
-
-    def add_job_flags(
-        sub: argparse.ArgumentParser, *, yes_help: str = "Submit every valid posting without asking."
-    ) -> None:
-        sub.add_argument(
-            "--out", type=Path, help="Output folder (working/, error/, discarded/, CV/). Default: the current folder."
+            "--out",
+            type=Path,
+            help="The folder holding incoming/, analyzed/, approved/, CV/, discarded/, error/. "
+            "Default: the current folder.",
         )
         sub.add_argument("--cover-letter", choices=COVER_LETTER_MODES, help="Also write a cover letter (default: no).")
         sub.add_argument(
@@ -149,48 +143,35 @@ def build_parser(names: Sequence[str] = (), default: Optional[str] = None) -> ar
             "--generate_cv",
             dest="generate_cv",
             choices=("yes", "no"),
-            help="Write the CV (default: yes). no: approved postings wait in working/, unless --cover-letter yes.",
+            help="Write the CV (default: yes). no: approved postings wait in approved/, unless --cover-letter yes.",
         )
-        sub.add_argument("--yes", action="store_true", help=yes_help)
+        sub.add_argument(
+            "--yes",
+            action="store_true",
+            help="Never ask: CHECK postings wait in analyzed/, PENDING, for a run without --yes.",
+        )
         sub.add_argument("--no-xlsx", action="store_true", help="Do not record delivered CVs in applications.xlsx.")
-        add_new_flag(sub)
         add_servers_flag(sub, servers)
 
-    for name, help_text in (
-        ("clipboard", "Watch the clipboard and a folder for postings."),
-        ("watch", "Watch a folder for postings."),
-    ):
-        watcher = modes.add_parser(name, help=help_text, parents=[common])
-        watcher.add_argument(
-            "--in",
-            dest="inbox",
-            type=Path,
-            help="Folder to watch for job description files. Default: ./incoming (created if missing).",
-        )
-        add_job_flags(
-            watcher,
-            yes_help="Never ask: YES postings get a CV, NO postings are "
-            "discarded, CHECK postings wait in working/ for a run "
-            "without --yes.",
-        )
-        if name == "watch":
-            watcher.add_argument(
-                "--auto-exit",
-                action="store_true",
-                help="Exit once nothing is left to do: the input folder is empty, every CV is "
-                "written, and every CHECK posting was asked about once (s leaves it in working/; "
-                "with --yes they all wait there).",
-            )
-
-    submit = modes.add_parser("submit", help="Process one job description file.", parents=[common])
-    submit.add_argument("jd_file", type=Path, help="The job description to process.")
-    submit.add_argument(
-        "analysis",
-        nargs="?",
-        type=Path,
-        help="Its analysis.json, if you have one: skip detection and analysis and go straight to the CV.",
+    watch = modes.add_parser("watch", help="Work through the state folders until you quit.", parents=[common])
+    add_watch_flags(watch)
+    watch.add_argument(
+        "--auto-exit",
+        action="store_true",
+        help="Exit once nothing is left to do: incoming/ and approved/ are empty, and every PENDING "
+        "posting was asked about once (s leaves it PENDING; with --yes none is asked).",
     )
-    add_job_flags(submit)
+
+    clipboard = modes.add_parser(
+        "clipboard", help="watch, and each posting you copy goes into incoming/.", parents=[common]
+    )
+    add_watch_flags(clipboard)
+
+    submit = modes.add_parser(
+        "submit", help="Copy one job description into incoming/, then watch --auto-exit.", parents=[common]
+    )
+    submit.add_argument("jd_file", type=Path, help="The job description to process.")
+    add_watch_flags(submit)
 
     raw = modes.add_parser(
         "submit-raw",
@@ -208,24 +189,12 @@ def build_parser(names: Sequence[str] = (), default: Optional[str] = None) -> ar
         help="Write one output here: .pdf, .json or .tex. Repeatable. "
         "Without it, a PDF named after the job description.",
     )
-    add_new_flag(raw)
     add_server_flag(raw, servers)
 
-    analysis = modes.add_parser("analysis", help="Analyse one job description. Nothing else.", parents=[common])
+    analysis = modes.add_parser(
+        "analysis", help="Analyse one job description, print it as JSON. Nothing else.", parents=[common]
+    )
     analysis.add_argument("--in", dest="jd_file", type=Path, required=True, help="The job description to analyse.")
-    analysis.add_argument(
-        "--output-format",
-        choices=analysis_mode.OUTPUT_FORMATS,
-        default="json",
-        help="json: print the analysis on stdout. folder: write "
-        "<Company>_<Title>/ with job_description.txt and analysis.json into "
-        "--out, replacing one of the same name. Default: json.",
-    )
-    analysis.add_argument(
-        "--out",
-        type=Path,
-        help="Where --output-format folder writes. Default: <data-dir>/incoming (created if missing).",
-    )
     add_server_flag(analysis, servers)
 
     render = modes.add_parser("render", help="Compile a cv.json or cv.tex into a PDF.", parents=[common])
@@ -288,29 +257,26 @@ def main(argv: Optional[List[str]] = None) -> int:
         if args.mode == "render":
             return render_mode.run(config, args.source, output=args.output)
         if args.mode == "submit-raw":
-            return submit_raw_mode.run(config, args.jd_file, args.output, new=args.new)
+            return submit_raw_mode.run(config, args.jd_file, args.output)
         if args.mode == "analysis":
-            out = args.out or (flag("data_dir") or Path.cwd()) / "incoming"
-            return analysis_mode.run(config, args.jd_file, out, output_format=args.output_format)
+            return analysis_mode.run(config, args.jd_file)
 
-        common = {"assume_yes": args.yes, "track": not args.no_xlsx, "new": args.new}
+        common = {"assume_yes": args.yes, "track": not args.no_xlsx}
         out = args.out or Path.cwd()
-        if args.mode in ("clipboard", "watch"):
-            return watch_mode.run(
-                config,
-                args.inbox,
-                out,
-                clipboard=args.mode == "clipboard",
-                auto_exit=getattr(args, "auto_exit", False),
-                **common,
-            )
-        return submit_mode.run(config, args.jd_file, out, analysis=args.analysis, **common)
+        if args.mode == "submit":
+            return submit_mode.run(config, args.jd_file, out, **common)
+        return watch_mode.run(
+            config,
+            out,
+            clipboard=args.mode == "clipboard",
+            auto_exit=getattr(args, "auto_exit", False),
+            **common,
+        )
     except ConfigError as exc:
         fail(str(exc))
     except KeyboardInterrupt:
-        # watch/clipboard already print their own message and return before
-        # this is ever reached; this is the net for submit/submit-raw, which
-        # have no loop of their own to catch it in.
+        # watch, clipboard and submit print their own message and return
+        # before this is ever reached; this is the net for the one-call modes.
         warn("stopped")
         return 0
     return 0

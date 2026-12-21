@@ -1,4 +1,4 @@
-"""Stage 3: a CV written, filed and recorded — or failed and kept."""
+"""``approved/``: a CV written, filed and recorded — or failed and kept."""
 
 from __future__ import annotations
 
@@ -9,48 +9,47 @@ import openpyxl
 import pytest
 from cv_contracts import Failure, Status
 
-from cv_client.stages.generation import CvWriter, GenerationWorker
-from cv_client.stages.terminal import Console, TaggedLog
-from cv_client.stages.working import WorkingProcessor
+from cv_client.stages.approved import ApprovedStrategy
+from cv_client.stages.generation import CvWriter
+from cv_client.stages.terminal import Console
 from cv_client.tracking import build_tracker
 from cv_client.workspace import Artifacts, day
 
 from conftest import (
-    JD_TEXT,
     KEY_POINTS,
     LOG_LINE,
     NAME,
     PDF,
     TEX,
     FakeApi,
-    analysis,
     calls_for,
     document,
+    make_job,
     make_server,
 )
 
+
 #: What the example candidate's CV for the Head of IT posting is called.
 STEM = Artifacts(NAME, "Head of IT").stem
+JOB = "Acme_Corp_Head_of_IT"
 
 
-def yes_posting(processor):
-    folder = processor.submit(JD_TEXT, analysis(should_apply="YES"), TaggedLog(processor.console, "posting.txt"))
-    assert processor.generations["v11"].get_nowait() == folder
-    return folder
+def build(config, apis, workspace, console, *, track=True, tracker=None):
+    writer = CvWriter(calls_for(config, apis), config)
+    return ApprovedStrategy(workspace, writer, tracker or build_tracker(workspace.root, track), console)
 
 
-def run_one(processor, folder, lane="v11"):
-    [server] = [s for s in processor.writer.config.lanes() if s.name == lane]
-    GenerationWorker(processor, processor.writer, processor.console, server).process(folder)
+@pytest.fixture
+def approved(config, api, workspace, console):
+    return build(config, {"v11": api}, workspace, console)
 
 
-def build(config, apis, workspace, console, *, track=True, new=False):
-    writer = CvWriter(calls_for(config, apis), config, new=new)
-    return WorkingProcessor(workspace, writer, build_tracker(workspace.root, track), console)
+def approve_one(workspace, **files):
+    return make_job(workspace.approved, JOB, should_apply="YES", **files)
 
 
 def delivered(workspace):
-    return workspace.cv / day() / "Acme_Corp_Head_of_IT"
+    return workspace.cv / day() / JOB
 
 
 def row(workspace):
@@ -59,9 +58,9 @@ def row(workspace):
     return dict(zip(headers, [c.value for c in sheet[2]]))
 
 
-def test_a_cv_is_delivered_with_everything_needed_to_render_it_again(processor, workspace, api):
-    folder = yes_posting(processor)
-    run_one(processor, folder)
+def test_a_cv_is_delivered_with_everything_needed_to_render_it_again(approved, workspace, api):
+    folder = approve_one(workspace)
+    approved.handle(folder)
 
     done = delivered(workspace)
     assert sorted(p.name for p in done.iterdir()) == [
@@ -84,12 +83,20 @@ def test_a_cv_is_delivered_with_everything_needed_to_render_it_again(processor, 
     assert "v11: writing the CV" in (done / "log.log").read_text()
 
 
-def test_a_generated_cv_gets_a_spreadsheet_row_pointing_at_its_pdf(processor, workspace):
-    run_one(processor, yes_posting(processor))
+def test_a_generated_cv_gets_a_spreadsheet_row_pointing_at_its_pdf(approved, workspace):
+    approved.handle(approve_one(workspace))
 
     recorded = row(workspace)
     assert (recorded["company_name"], recorded["job_title"]) == ("Acme Corp", "Head of IT")
     assert recorded["cv_path"] == str(delivered(workspace) / f"{STEM}.pdf")
+    assert recorded["generator"] == "v11|9.9.9"
+
+
+def test_a_folder_that_already_held_its_cv_gets_no_new_row(approved, workspace):
+    """A re-render, not a new application."""
+    approved.handle(approve_one(workspace, **{f"{STEM}.pdf": "old", "v11/cv.json": "{}"}))
+    assert delivered(workspace).is_dir()
+    assert not (workspace.root / "applications.xlsx").exists()
 
 
 @pytest.mark.parametrize(
@@ -101,8 +108,8 @@ def test_a_generated_cv_gets_a_spreadsheet_row_pointing_at_its_pdf(processor, wo
     ],
 )
 def test_cover_letter_modes_decide_what_runs(api, config, workspace, console, mode, cv, expected, letter):
-    processor = build(replace(config, cover_letter=mode, generate_cv=cv), {"v11": api}, workspace, console)
-    run_one(processor, yes_posting(processor))
+    approved = build(replace(config, cover_letter=mode, generate_cv=cv), {"v11": api}, workspace, console)
+    approved.handle(approve_one(workspace))
 
     done = delivered(workspace)
     assert api.calls == expected
@@ -115,34 +122,20 @@ def test_cover_letter_modes_decide_what_runs(api, config, workspace, console, mo
         assert cv_path.endswith(f"{STEM}.pdf")
 
 
-def test_no_cv_and_no_letter_leaves_the_posting_in_working(api, config, workspace, console):
-    processor = build(replace(config, generate_cv="no"), {"v11": api}, workspace, console)
-    folder = processor.submit(JD_TEXT, analysis(should_apply="YES"), TaggedLog(console, "posting.txt"))
-
-    assert processor.generations == {}
-    assert api.calls == []
-    assert folder.parent == workspace.working
-    assert (folder / "analysis.json").is_file()
-
-
 def test_the_letter_is_sent_the_job_with_its_analysis_and_its_log_kept(api, config, workspace, console):
-    processor = build(replace(config, cover_letter="yes", generate_cv="no"), {"v11": api}, workspace, console)
-    run_one(processor, yes_posting(processor))
+    approved = build(replace(config, cover_letter="yes", generate_cv="no"), {"v11": api}, workspace, console)
+    approved.handle(approve_one(workspace))
 
     assert sorted(api.seen_job) == ["analysis.json", "job_description.txt"]
     assert (delivered(workspace) / "cover_letter.txt").read_text() == "Dear hiring manager."
     assert "  v11 2026-01-15T09:00:05 INFO    [run] Σ" in (delivered(workspace) / "log.log").read_text()
 
 
-def test_only_the_default_writes_the_letter(config, servers_dir, workspace, console, server):
+def test_only_the_default_writes_the_letter(config, servers_dir, workspace, console):
     v05 = make_server(servers_dir, "v05")
     apis = {"v11": FakeApi(), "v05": FakeApi()}
-    config = replace(config, targets=(v05,), cover_letter="yes")
-    processor = build(config, apis, workspace, console)
-    folder = processor.submit(JD_TEXT, analysis(should_apply="YES"), TaggedLog(console, "posting.txt"))
-    for lane in ("v05", "v11"):
-        processor.generations[lane].get_nowait()
-        run_one(processor, folder, lane)
+    approved = build(replace(config, targets=(v05,), cover_letter="yes"), apis, workspace, console)
+    approved.handle(approve_one(workspace))
 
     assert apis["v05"].calls == ["create_cv", "events", "acknowledge"]
     assert apis["v11"].calls == ["letter"], "not a target: the letter only"
@@ -151,12 +144,35 @@ def test_only_the_default_writes_the_letter(config, servers_dir, workspace, cons
     assert (done / "cover_letter.txt").is_file()
 
 
+def test_two_servers_write_one_after_the_other_into_one_folder(config, servers_dir, workspace, console, server):
+    v05 = make_server(servers_dir, "v05")
+    apis = {"v11": FakeApi(), "v05": FakeApi()}
+    approved = build(replace(config, targets=(server, v05)), apis, workspace, console)
+    approved.handle(approve_one(workspace))
+
+    done = delivered(workspace)
+    assert sorted(p.name for p in done.glob("*.pdf")) == [f"{STEM}.pdf", f"{STEM}_v05.pdf"]
+    assert (done / "v11" / "cv.json").is_file() and (done / "v05" / "cv.json").is_file()
+    assert row(workspace)["cv_path"].endswith(f"{STEM}.pdf"), "the default server's PDF"
+
+
+def test_one_server_failing_still_delivers_the_other_s_cv(config, servers_dir, workspace, console, server):
+    v05 = make_server(servers_dir, "v05")
+    apis = {"v11": FakeApi(), "v05": FakeApi(fail_on="create_cv")}
+    approved = build(replace(config, targets=(server, v05)), apis, workspace, console)
+    approved.handle(approve_one(workspace))
+
+    done = delivered(workspace)
+    assert [p.name for p in done.glob("*.pdf")] == [f"{STEM}.pdf"]
+    assert "✗ v05: model_output [create_cv]" in (done / "log.log").read_text()
+    assert approved.failures == 1
+
+
 def test_the_server_s_settings_and_folder_are_what_is_sent(api, config, workspace, console, server):
     settings = {"pages": 1, "extra_body": {"cv": {"temperature": 0.7}}}
     (server.folder / "sys_prompt_cv_body.txt").write_text("MY PROMPT")
     config = replace(config, targets=(replace(server, settings=settings),))
-    processor = build(config, {"v11": api}, workspace, console)
-    run_one(processor, yes_posting(processor))
+    build(config, {"v11": api}, workspace, console).handle(approve_one(workspace))
 
     assert api.seen_settings == settings
     assert api.seen_pack["sys_prompt_cv_body.txt"] == b"MY PROMPT"
@@ -164,35 +180,29 @@ def test_the_server_s_settings_and_folder_are_what_is_sent(api, config, workspac
     assert json.loads(api.seen_pack["candidate_data.json"])["name"] == NAME
 
 
-def test_each_steps_result_is_kept_under_the_server_s_steps(processor, workspace):
-    run_one(processor, yes_posting(processor))
+def test_each_steps_result_is_kept_under_the_server_s_steps(approved, workspace):
+    approved.handle(approve_one(workspace))
 
     steps = delivered(workspace) / "v11" / "steps"
     assert [p.name for p in steps.iterdir()] == ["key_points.json"]
     assert json.loads((steps / "key_points.json").read_text()) == KEY_POINTS
 
 
-def test_the_stored_document_is_kept_exactly_as_it_arrived(processor, workspace):
+def test_the_stored_document_is_kept_exactly_as_it_arrived(approved, workspace):
     """One flat object, not read here at all: a server that learns to write
     one more field must not mean a client to upgrade first."""
-    run_one(processor, yes_posting(processor))
-    stored = json.loads((delivered(workspace) / "v11" / "cv.json").read_text())
-    assert stored == document()
+    approved.handle(approve_one(workspace))
+    assert json.loads((delivered(workspace) / "v11" / "cv.json").read_text()) == document()
 
 
-def test_a_failed_job_is_kept_under_error_with_what_the_server_said(processor, workspace, api):
+def test_a_failed_job_is_kept_under_error_with_what_the_server_said(approved, workspace, api):
     api.session = api.session[:3] + [
         ("store", api.session[8][1]),
         ("error", Failure(http_status=502, error="model_output [cv.cv]: cv: no usable reply in 3 attempts")),
     ]
-    folder = processor.submit(JD_TEXT, analysis(should_apply="CHECK"), TaggedLog(processor.console, "posting.txt"))
-    processor.approvals.get_nowait()
-    processor.approve(folder)
+    approved.handle(make_job(workspace.approved, JOB, approval="APPROVED"))
 
-    run_one(processor, processor.generations["v11"].get_nowait())
-
-    [failed] = workspace.error.glob("*/Acme_Corp_Head_of_IT")
-    assert failed.parent.name == day()
+    failed = workspace.error / day() / JOB
     assert sorted(p.name for p in failed.iterdir()) == [
         "analysis.json",
         "approval_status.txt",
@@ -204,53 +214,51 @@ def test_a_failed_job_is_kept_under_error_with_what_the_server_said(processor, w
     assert f"  v11 {LOG_LINE}" in log, "the server's own lines"
     assert "Σ 1 model call(s)" in log, "what the failed attempts cost"
     assert api.calls[-1] == "acknowledge", "dealt with: the server may drop it"
-    assert processor.failures == 1
+    assert approved.failures == 1
     assert not (workspace.root / "applications.xlsx").exists()
 
 
-def test_a_job_the_server_refused_is_kept_under_error(processor, workspace, api):
+def test_a_job_the_server_refused_is_kept_under_error(approved, workspace, api):
     api.fail_on = "create_cv"
-    run_one(processor, yes_posting(processor))
+    approved.handle(approve_one(workspace))
 
-    [failed] = workspace.error.glob("*/Acme_Corp_Head_of_IT")
-    log = (failed / "log.log").read_text()
+    log = (workspace.error / day() / JOB / "log.log").read_text()
     assert "create_cv failed" in log
     assert "request id: failed-request" in log
-    assert processor.failures == 1
+    assert approved.failures == 1
 
 
-def test_a_broken_spreadsheet_costs_a_warning_and_not_the_cv(workspace, writer, console):
+def test_a_folder_that_is_not_a_job_goes_to_error_without_a_call(approved, workspace, api):
+    approved.handle(make_job(workspace.approved, JOB, with_analysis=False))
+    assert (workspace.error / day() / JOB).is_dir()
+    assert api.calls == []
+
+
+def test_a_broken_spreadsheet_costs_a_warning_and_not_the_cv(config, api, workspace, console):
     class Broken:
         def record(self, job_dir, analysis, cv=None, generator=""):
             raise RuntimeError("applications.xlsx has no date column")
 
-    processor = WorkingProcessor(workspace, writer, Broken(), console)
-    run_one(processor, yes_posting(processor))
+    approved = build(config, {"v11": api}, workspace, console, tracker=Broken())
+    approved.handle(approve_one(workspace))
 
     log = (delivered(workspace) / "log.log").read_text()
     assert "could not record this job in applications.xlsx" in log
     assert "has no date column" in log
-    assert processor.failures == 0
+    assert approved.failures == 0
 
 
-def test_every_line_the_server_logged_is_in_the_job_log(processor, workspace):
-    run_one(processor, yes_posting(processor))
+def test_every_line_the_server_logged_is_in_the_job_log(approved, workspace):
+    approved.handle(approve_one(workspace))
     log = (delivered(workspace) / "log.log").read_text()
     assert f"  v11 {LOG_LINE}" in log
     assert "  v11 2026-01-15T09:00:05 INFO    [run] Σ 1 model call(s), 1.2s" in log
 
 
-def test_a_folder_gone_from_the_queue_is_skipped(processor, api):
-    folder = yes_posting(processor)
-    processor.discard(folder)
-    run_one(processor, folder)
-    assert api.calls == []
-
-
-def test_each_status_is_reported_and_log_lines_are_not_shown(processor, workspace, api, capsys):
+def test_each_status_is_reported_and_log_lines_are_not_shown(approved, workspace, capsys):
     """The wait is minutes long; a silent one is indistinguishable from a
     hung one. The log lines are one per model call: kept, not shown."""
-    run_one(processor, yes_posting(processor))
+    approved.handle(approve_one(workspace))
 
     out = capsys.readouterr().out
     assert "   jd_evaluation" in out and "   profile_scoring" in out
@@ -263,8 +271,8 @@ def test_verbose_shows_the_details_and_the_server_s_lines(api, config, workspace
         ("status", Status(status="profile_scoring", detail="12 key points, tokens used=99")),
         *api.session[2:],
     ]
-    processor = build(replace(config, verbose=True), {"v11": api}, workspace, Console(verbose=True))
-    run_one(processor, yes_posting(processor))
+    approved = build(replace(config, verbose=True), {"v11": api}, workspace, Console(verbose=True))
+    approved.handle(approve_one(workspace))
 
     out = capsys.readouterr().out
     assert "tokens used=99" in out and "done, 1 model call, 1 page(s)" in out
@@ -272,38 +280,15 @@ def test_verbose_shows_the_details_and_the_server_s_lines(api, config, workspace
 
 
 def test_tracking_can_be_turned_off(api, config, workspace, console):
-    processor = build(config, {"v11": api}, workspace, console, track=False)
-    run_one(processor, yes_posting(processor))
+    build(config, {"v11": api}, workspace, console, track=False).handle(approve_one(workspace))
     assert not (workspace.root / "applications.xlsx").exists()
 
 
-def test_a_run_the_server_already_has_is_replayed_and_filed(api, processor, workspace):
+def test_a_run_the_server_already_has_is_replayed_and_filed(api, approved, workspace):
     """The same posting again — after a crash, a lost connection — costs
     nothing: the server answers with the session it already has."""
     api.reattached = True
-    run_one(processor, yes_posting(processor))
+    approved.handle(approve_one(workspace))
 
     assert len(list(delivered(workspace).glob("cv_*.pdf"))) == 1
-    assert "replaying it (--new starts over)" in (delivered(workspace) / "log.log").read_text()
-
-
-def test_new_drops_the_run_the_server_has_and_writes_the_cv_again(api, config, workspace, console):
-    api.acknowledge_errors = [404]  # nothing there: fine
-    processor = build(config, {"v11": api}, workspace, console, track=False, new=True)
-    run_one(processor, yes_posting(processor))
-
-    assert api.calls == ["acknowledge", "create_cv", "events", "acknowledge"]
-    assert len(list(delivered(workspace).glob("cv_*.pdf"))) == 1
-
-
-def test_drain_writes_everything_queued_then_returns(processor, workspace):
-    """submit's way: the CV on the calling thread, and back when it is filed."""
-    processor.submit(JD_TEXT, analysis(should_apply="YES", company_name="Alpha"), TaggedLog(processor.console, "a.txt"))
-    processor.submit(JD_TEXT, analysis(should_apply="YES", company_name="Beta"), TaggedLog(processor.console, "b.txt"))
-
-    [server] = processor.writer.config.lanes()
-    GenerationWorker(processor, processor.writer, processor.console, server).drain()
-
-    assert sorted(p.name for p in workspace.cv.glob("*/*")) == ["Alpha_Head_of_IT", "Beta_Head_of_IT"]
-    assert processor.generations["v11"].empty()
-    assert not any(workspace.working.iterdir())
+    assert "replaying it (cv reset starts over)" in (delivered(workspace) / "log.log").read_text()

@@ -57,7 +57,7 @@ def clipboard_error() -> Optional[str]:
 
 class ClipboardSource:
     """The clipboard's text each time it changes — a
-    :class:`~cv_client.stages.listener.JDSource`.
+    :class:`~cv_client.stages.feed.JDSource`.
 
     Whatever is on the clipboard at startup counts as new. Whether the text
     is a posting at all is decided by the free check and then the server.

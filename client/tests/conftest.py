@@ -37,8 +37,8 @@ from cv_client.api import CVError
 from cv_client.config import Config
 from cv_client.servers import Server
 from cv_client.stages.calls import Calls
-from cv_client.ui import Decision
 from cv_client.workspace import Workspace
+
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE_CANDIDATE = REPO_ROOT / "examples" / "candidate"
@@ -254,18 +254,6 @@ class FakeApi:
         return envelope(Letter(text=self.letter_text, items=[log_item(TOTAL_LINE)]))
 
 
-class ScriptedConfirmer:
-    """Answers the confirm prompt from a list, without a terminal."""
-
-    def __init__(self, *decisions: Decision):
-        self.decisions = list(decisions) or [Decision(submit=True)]
-        self.seen: list = []
-
-    def confirm(self, analysis):
-        self.seen.append(analysis)
-        return self.decisions.pop(0) if len(self.decisions) > 1 else self.decisions[0]
-
-
 class Typist:
     """A stdin the test types into: ``readline`` blocks, like a terminal's."""
 
@@ -380,7 +368,7 @@ def make_job(
     with_analysis=True,
     **files,
 ) -> Path:
-    """A job folder as the watcher, an earlier run or you might leave it.
+    """A job folder as the client, an earlier run or you might leave it.
 
     ``files`` are extra files by path, ``/`` allowed, e.g. ``**{"v11/cv.json": ...}``.
     """
@@ -409,11 +397,3 @@ def writer(api, config):
     from cv_client.stages.generation import CvWriter
 
     return CvWriter(calls_for(config, {"v11": api}), config)
-
-
-@pytest.fixture
-def processor(workspace, writer, console):
-    from cv_client.stages.working import WorkingProcessor
-    from cv_client.tracking import build_tracker
-
-    return WorkingProcessor(workspace, writer, build_tracker(workspace.root, True), console)

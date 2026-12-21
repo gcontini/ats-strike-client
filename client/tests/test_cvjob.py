@@ -114,7 +114,7 @@ def test_a_session_the_server_has_lost_is_not_reconnected_to(api, server):
 def test_a_replayed_run_says_so(api, server):
     api.reattached = True
     said, _ = follow(api, server)
-    assert any("replaying it (--new starts over)" in line for line in said)
+    assert any("replaying it (cv reset starts over)" in line for line in said)
 
 
 def test_a_job_holding_its_cv_is_rendered_by_the_server(api, server):

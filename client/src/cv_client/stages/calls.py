@@ -1,8 +1,8 @@
 """One server, its calls, and what to keep of them.
 
-The inbox, ``submit`` and the CV writers all call servers, and "a failure
-goes into the job's log with the request it belongs to" is one decision in
-one place. So is "a reply's log lines go into the job's log, under the
+The incoming watcher, the clipboard and the CV writer all call servers, and
+"a failure goes into the job's log with the request it belongs to" is one
+decision in one place. So is "a reply's log lines go into the job's log, under the
 server's name", for the replies that have no job folder yet to store into.
 """
 
