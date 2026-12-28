@@ -4,10 +4,10 @@ One executable, eight modes. It keeps your CV data on your machine and sends it,
 per request, to the servers that hold the model API keys and the LaTeX
 toolchain. No Python, no API key and no LaTeX install of your own.
 
-It talks to any server that speaks [protocol 2](https://github.com/gcontini/ats-strike-contract/blob/main/PROTOCOL.md) — a 0.5, a 1.x,
-a 2.0 — and to several at once: each writes its own CV of the same posting,
-side by side, into the same job folder. The client knows nothing about any of
-them but where they are: it sends each one its own folder of files and keeps
+It talks to any server that speaks [protocol 3](https://github.com/gcontini/ats-strike-contract/blob/main/PROTOCOL.md), and to several of
+a server's pipelines: each writes its own CV of the same posting, side by side,
+into the same job folder. The client knows nothing about any of them but their
+name and where they are: it sends each one its own folder of files and keeps
 what it is told to keep.
 
 ```text
@@ -186,13 +186,13 @@ model call.
 
 ```bash
 cv render ~/applications/CV/26-01-15/Acme_Head_of_IT/v11/cv.json
-cv render ~/applications/CV/26-01-15/Acme_Head_of_IT/v05/cv.tex --server_ver v05 --output /tmp/preview.pdf
+cv render ~/applications/CV/26-01-15/Acme_Head_of_IT/v2/cv.tex --server_ver v2 --output /tmp/preview.pdf
 ```
 
 Give it a `.json` document to render from the content, or a `.tex` to compile
 a hand-edit: it is sent as `cv.json` or `cv.tex` by its suffix, with the
-default server's folder (or the `--server_ver` one), so the template and the
-images are the ones that server would use today. Only the PDF is kept: it
+default section's pipeline and folder (or the `--server_ver` one's), so the
+template and the images are the ones it would use today. Only the PDF is kept: it
 lands next to the input unless `--output` says otherwise. Costs one LaTeX
 compile and no model call. A failed render prints the end of the TeX log,
 which says where the LaTeX breaks.
@@ -204,8 +204,8 @@ cv reset
 ```
 
 Deletes every CV session the default server still has — or each
-`--server_ver` one's — except one whose CV is still being written, and says
-how many it deleted (see [A CV that was interrupted](#a-cv-that-was-interrupted)).
+`--server_ver` one's — whichever of that server's pipelines wrote it, except
+one whose CV is still being written, and says how many it deleted (see [A CV that was interrupted](#a-cv-that-was-interrupted)).
 
 ### `version` — which build is this
 
@@ -228,7 +228,7 @@ more on `watch`, `clipboard` and `submit` — the named servers write one each,
 one after the other, and the default still analyses every posting, once:
 
 ```bash
-cv watch --server_ver v11 --server_ver v05
+cv watch --server_ver v11 --server_ver v2
 ```
 
 The folder is delivered once every server has finished or failed: to `CV/`
@@ -243,9 +243,9 @@ anything starts.
 
 ## A CV that was interrupted
 
-A CV is a session on the server, named after the posting's text: the session
-id is the SHA-256 of its `job_description.txt`, which the client sends as
-`X-Request-Id`. While the CV is written the client follows it, printing each
+A CV is a session on the server, named after the pipeline and the posting's
+text: the session id is the SHA-256 of the pipeline's name, a newline and the
+`job_description.txt`, which the client sends as `X-Request-Id`. While the CV is written the client follows it, printing each
 step and storing everything the server sends — each step's result, each line
 it logs, what each model call cost, the total, the PDF; once everything is
 stored, the client tells the server, which deletes the session. Anything in
@@ -308,7 +308,7 @@ gab/                               the data folder: where cv.toml is
     candidate_profile.json  candidate_data.json  candidate_preferences.md
     candidate_signature.png  sys_prompt_*.txt  resume.tex.jinja  ...
     cache/                         the server's own; sent with every request
-  v05/ ...
+  v2/ ...
 ```
 
 A flag beats `cv.toml`. Nothing is read from a server folder: everything in it
@@ -326,35 +326,40 @@ verbose      = false              # same as -v on every run
 
 [servers.v11]                     # one section per server
 folder  = "v11"                   # its server folder, relative to this file
-url     = "https://ats-strike.example.run.app/v1"   # the server, then its pipeline
+url     = "https://ats-strike.example.run.app/v3"
+pipeline = "v1"                   # the server's pipeline that writes this section's CVs
 token   = "the-bearer-token"      # only if the server requires one
 
 [servers.v11.settings]            # sent as is; what it means is the server's
 pages = 2
-[servers.v11.settings.extra_body.cv]   # a 1.x setting
+[servers.v11.settings.extra_body.cv]   # a v1 setting
 temperature = 0.4
 
-[servers.v05]
-folder  = "v11"                   # two servers may share a folder
-url     = "https://ats-strike-v05.example.run.app/v1"
+[servers.v2]                      # another pipeline of the same server
+folder  = "v2"                    # two sections may also share a folder
+url     = "https://ats-strike.example.run.app/v3"
+pipeline = "v2"
 ```
 
 A server's name is its section's name, not its folder's: the name
 `--server_ver` takes, the suffix of its PDFs and the job sub-folder it stores
-in. `folder` and `url` are required. Every section is read at start, used or
-not: a missing `folder` or `url`, a folder that does not exist, a
+in. `folder`, `url` and `pipeline` are required. `pipeline` only matters to
+the calls that make a CV: the posting check, the analysis and the letter are
+the same whatever it says. Every section is read at start, used or
+not: a missing `folder`, `url` or `pipeline`, a folder that does not exist, a
 `default_server` or `--server_ver` that names no section, or no default for a
 mode that needs one, stops the client before anything starts.
 
 Exactly one server is the default: it analyses every posting, in every
 mode, and writes the cover letter. `settings` is forwarded to the server
-untouched with every request, so its keys are whatever that server reads. On a
-1.x server: `pages` (the page limit the CV must fit, default 2) and
+untouched with every request, so its keys are whatever that server reads. For
+pipeline `v1`: `pages` (the page limit the CV must fit, default 2) and
 `extra_body.<role>` — what one model role runs on instead of the server's
-`models.toml` settings, all of them, not just the keys you set. The 1.x roles
-are the CV's steps — `jd_evaluation`, `profile_scoring`, `format_selection`,
-`cv`, `duties`, `validation`, `highlight` — and `analysis` and `letter`. A 0.5
-server reads `pages`, `temperature` and `presence_penalty`.
+`models.toml` settings, all of them, not just the keys you set. The v1 roles
+are the CV's steps: `jd_evaluation`, `profile_scoring`, `format_selection`,
+`cv`, `duties`, `validation`, `highlight`. `extra_body.analysis` and
+`extra_body.letter` are read whatever the pipeline. `v2` reads no setting of
+its own.
 
 `cv.toml` holds the tokens, so it is git-ignored.
 
@@ -363,8 +368,8 @@ server reads `pages`, `temperature` and `presence_penalty`.
 Every file in it is sent with every request to each server whose section
 names it, sub-folders included, under its path relative to the folder — and
 only that server's folder: nothing is taken from anywhere else, so each one
-is self-contained. What a file is for is the server's business; the 1.x
-server reads these (the 0.5 server reads its own prompt set):
+is self-contained. What a file is for is the server's business; pipeline `v1`,
+the analysis and the letter read these (`v2` has its own prompt set):
 
 | File | What it is | Needed |
 |---|---|---|
@@ -397,7 +402,7 @@ from `client/cv.toml.example`.
 │   └── 26-01-15/
 │       └── Acme_Corp_Head_of_IT/
 │           ├── cv_jordan_rivera_head_of_it.pdf       the default server's CV
-│           ├── cv_jordan_rivera_head_of_it_v05.pdf   any other server's: its name at the end
+│           ├── cv_jordan_rivera_head_of_it_v2.pdf    any other section's: its name at the end
 │           ├── analysis.json            match score, salary, skills, gaps
 │           ├── job_description.txt      the posting, whatever the file was called
 │           ├── approval_status.txt      your answer, when you were asked
@@ -405,7 +410,7 @@ from `client/cv.toml.example`.
 │           ├── log.log                  every step, and each server's own lines
 │           ├── v11/                     what v11 stored: cv.json, cv.tex,
 │           │                            steps/*.json, the images cv.tex includes
-│           └── v05/                     what v05 stored
+│           └── v2/                      what v2 stored
 ├── discarded/26-01-15/…                 postings you or the analysis said no to
 ├── error/26-01-15/…                     rejected or failed, with a .log beside it
 └── applications.xlsx                    one row per delivered posting
@@ -455,8 +460,8 @@ One line per model call is what it cost, and the `Σ` line is the whole run —
 failed attempts included. The steps that make several calls make them at
 once, so the calls' seconds add up to more than the run took.
 
-`steps/` holds what each step handed the next one, as the 1.x server streamed
-it: the posting's key points, your profile with its scores and the evidence
+`steps/` holds what each step handed the next one, as the server streamed it (here,
+pipeline `v1`): the posting's key points, your profile with its scores and the evidence
 for them, the format chosen and why, the CV before and after validation, and
 the highlighted CV. A CV that failed half-way keeps the steps it finished,
 under `error/`.
@@ -489,7 +494,7 @@ the client has saved the files, or for a day at most, and keeps nothing else.
 | `cannot reach the ats-strike server at …` | The server is down or the URL is wrong. `curl <url>/healthz` to check. |
 | `did not come up after 3 attempts` | The server was unreachable on three tries two seconds apart — a cold container may need longer; try again. |
 | `401` / `a valid bearer token is required` | The server wants a token: set `token` in its `cv.toml` section. |
-| `speaks protocol 1, this client speaks protocol 2` | That server is too old for this client (or too new): update one of them. `cv version` checks without sending anything. |
+| `speaks protocol 2, this client speaks protocol 3` | That server is too old for this client (or too new): update one of them. `cv version` checks without sending anything. |
 | `file 'candidate_profile.json' is required` | Put it in that server's folder: the client sends nothing from anywhere else. |
 | `no default_server is set in cv.toml` / `default_server v20: no such server` | With more than one server configured, `cv.toml` must name one of their sections in `default_server`. |
 | `--server_ver v20: no such server` | The name is a `[servers.<name>]` section of `cv.toml`. |

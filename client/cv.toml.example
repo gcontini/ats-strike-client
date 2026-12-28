@@ -23,18 +23,21 @@ verbose = false
 #   candidate_signature.png  and any sys_prompt_*.txt, *_schema.json,
 #   resume.tex.jinja or image you want used instead of the server's own.
 #   cache/ is the server's: it fills it itself.
-# Two servers may share a folder.
+# Two sections may share a folder.
 folder = "v11"
 
-# The server and the pipeline to ask there: its URL, then /v1 (or /v2 on a
-# server that has one).
-url = "http://localhost:8080/v1"
+# Where the server is: its URL, then /v3.
+url = "http://localhost:8080/v3"
+
+# The pipeline of that server that writes this section's CVs: "v1" or "v2".
+# A second section with the same url and another pipeline writes a second CV.
+pipeline = "v1"
 
 # Only if the server requires one (it answers 401 without it).
 # token = "..."
 
 # Sent with every request as it is: what it means is the server's business.
-# These are the 1.x server's.
+# These are the v1 pipeline's.
 # [servers.v11.settings]
 # pages = 2                     # page limit the CV must fit (default 2)
 #

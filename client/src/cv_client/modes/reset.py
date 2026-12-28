@@ -3,7 +3,8 @@
 A session lasts until the client that started it has saved its CV, or until
 it is older than the server keeps them; this drops the rest at once, on the
 ``--server_ver`` servers or else the default, so the next run of any posting
-writes its CV again. A job still running is left alone: its worker is still
+writes its CV again. A server drops the sessions of all its pipelines, not
+only the section's. A job still running is left alone: its worker is still
 writing there.
 """
 

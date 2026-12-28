@@ -3,9 +3,9 @@
 The server answers at once and writes the CV as a session of events, which
 this follows over one stream: what runs now, then each thing to store as it
 is ready — a step's result, a line the server logged, the CV — and last
-``done`` or ``error``. The session is keyed by the posting, so running the
-same posting again finds it and replays it from the start: a client that
-died, or lost its connection, loses nothing it paid for. Only once
+``done`` or ``error``. The session is keyed by the pipeline and the posting,
+so running the same posting again finds it and replays it from the start: a
+client that died, or lost its connection, loses nothing it paid for. Only once
 everything is stored is the session acknowledged, and deleted on the server.
 Both the full pipeline and ``submit-raw`` need exactly this, and neither
 should have its own copy.
@@ -29,9 +29,11 @@ RECONNECT_SECONDS = 4.0
 JD_FILE = "job_description.txt"
 
 
-def session_id(jd: bytes) -> str:
-    """The posting's session on a server: the same text, the same session."""
-    return hashlib.sha256(jd).hexdigest()
+def session_id(jd: bytes, pipeline: str) -> str:
+    """The posting's session on a server: the same text and pipeline, the same
+    session. The server finds a session by this id alone, so without the
+    pipeline in it one pipeline's CV would be replayed as another's."""
+    return hashlib.sha256(pipeline.encode("utf-8") + b"\n" + jd).hexdigest()
 
 
 def write_cv(
@@ -54,10 +56,10 @@ def write_cv(
     once its session is acknowledged too. ``new`` drops the posting's session
     first, so the CV is written again rather than replayed.
     """
-    request_id = session_id(job[JD_FILE])
+    request_id = session_id(job[JD_FILE], server.pipeline)
     if new:
         _drop(api, request_id)
-    session = api.create_cv(server.pack(), job, server.settings, request_id).data
+    session = api.create_cv(server.pipeline, server.pack(), job, server.settings, request_id).data
     if session.reattached:
         say("   ↺ this posting already has a run on the server: replaying it (cv reset starts over)")
     if verbose:

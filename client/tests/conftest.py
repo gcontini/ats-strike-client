@@ -21,6 +21,7 @@ from pathlib import Path
 
 import pytest
 from cv_contracts import (
+    PROTOCOL,
     Analysed,
     Cleanup,
     CVSession,
@@ -175,7 +176,7 @@ class FakeApi:
         self.acknowledge_errors = list(replies.get("acknowledge_errors", []))
         self.cleanup = replies.get("cleanup", Cleanup(deleted=2, running=0))
         self.letter_text = replies.get("letter_text", "Dear hiring manager.")
-        self.protocol = replies.get("protocol", 2)
+        self.protocol = replies.get("protocol", PROTOCOL)
         self.fail_on = replies.get("fail_on")
         self.calls: list[str] = []
         #: Where each stream was opened from: the Last-Event-ID it sent.
@@ -184,6 +185,8 @@ class FakeApi:
         self.seen_pack: dict = {}
         self.seen_job: dict = {}
         self.seen_settings: dict = {}
+        #: The pipeline the last CV or render was asked of.
+        self.seen_pipeline: str = ""
 
     def _record(self, name, pack=None, job=None, settings=None):
         self.calls.append(name)
@@ -216,8 +219,9 @@ class FakeApi:
         self._record("analyze", pack, job, settings)
         return envelope(Analysed(analysis=self.analysis, items=[log_item(LOG_LINE)]))
 
-    def create_cv(self, pack, job, settings, request_id):
+    def create_cv(self, pipeline, pack, job, settings, request_id):
         self._record("create_cv", pack, job, settings)
+        self.seen_pipeline = pipeline
         self.seen_request_id = request_id
         return envelope(CVSession(reattached=self.reattached), request_id=request_id)
 
@@ -245,8 +249,9 @@ class FakeApi:
         self._record("reset")
         return envelope(self.cleanup)
 
-    def render(self, pack, job, settings):
+    def render(self, pipeline, pack, job, settings):
         self._record("render", pack, job, settings)
+        self.seen_pipeline = pipeline
         return envelope(Rendered(items=[step("cv.tex", TEX), StoreItem.from_content("CV", "cv", "cv.pdf", PDF)]))
 
     def letter(self, pack, job, settings):
@@ -278,15 +283,16 @@ def make_server(parent: Path, name: str, *, default: bool = False, settings=None
     for filename in files:
         shutil.copy(EXAMPLE_CANDIDATE / filename, folder / filename)
     url = f"http://{name}.invalid"
-    return Server(name=name, folder=folder, url=url, default=default, settings=settings or {})
+    return Server(name=name, folder=folder, url=url, pipeline="v1", default=default, settings=settings or {})
 
 
 def write_cv_toml(parent: Path, names, *, default=None, extra: str = "") -> Path:
     """``parent/cv.toml``: ``extra`` at the top, then a section per server
-    name, each using the folder of the same name and ``http://<name>.invalid``."""
+    name, each using the folder of the same name, ``http://<name>.invalid`` and
+    pipeline ``v1``."""
     text = extra + (f'default_server = "{default}"\n' if default else "")
     for name in names:
-        text += f'\n[servers.{name}]\nfolder = "{name}"\nurl = "http://{name}.invalid"\n'
+        text += f'\n[servers.{name}]\nfolder = "{name}"\nurl = "http://{name}.invalid"\npipeline = "v1"\n'
     path = parent / "cv.toml"
     path.write_text(text, encoding="utf-8")
     return path

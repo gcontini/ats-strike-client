@@ -24,6 +24,7 @@ def test_the_file_is_sent_by_its_suffix_and_only_the_pdf_is_kept(config, api, tm
 
     assert api.seen_job == {sent: b"{}"}
     assert "candidate_data.json" in api.seen_pack
+    assert api.seen_pipeline == config.default.pipeline
     assert path.with_suffix(".pdf").read_bytes() == PDF
     assert {p.name for p in tmp_path.iterdir() if p.is_file()} == {path.with_suffix(".pdf").name, source}
 

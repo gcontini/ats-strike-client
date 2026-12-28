@@ -2,9 +2,9 @@
 
 The one to reach for after hand-editing the CV a server stored in a job
 folder (``<job>/<server>/cv.json`` or ``cv.tex``). The file goes to the
-``--server_ver`` server, or else the default, with that server folder's files,
-so the template and images are the ones it would write with today. Only the
-PDF is kept.
+``--server_ver`` server, or else the default, with that section's pipeline
+and files, so the template and images are the ones it would write with today.
+Only the PDF is kept.
 
 A failed render is nearly always a LaTeX error, and the server's answer
 carries the end of the TeX log, which says where.
@@ -34,8 +34,9 @@ def run(config: Config, source: Path, *, output: Path | None = None) -> int:
 
     [server] = config.targets
     calls = connect([server], verbose=config.verbose)[server.name]
+    job = {name: source.read_bytes()}
     try:
-        reply = calls.make(lambda: calls.api.render(server.pack(), {name: source.read_bytes()}, server.settings))
+        reply = calls.make(lambda: calls.api.render(server.pipeline, server.pack(), job, server.settings))
     except CVError as exc:
         fail(f"{exc}")
 

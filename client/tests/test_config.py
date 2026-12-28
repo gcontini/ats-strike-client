@@ -65,10 +65,10 @@ def test_a_folder_that_is_missing_stops_the_client(home):
         load_config()
 
 
-@pytest.mark.parametrize("key", ["folder", "url"])
-def test_a_section_without_a_folder_or_a_url_stops_the_client(home, key):
+@pytest.mark.parametrize("key", ["folder", "url", "pipeline"])
+def test_a_section_without_a_folder_a_url_or_a_pipeline_stops_the_client(home, key):
     make_server(home, "v11")
-    section = {"folder": 'folder = "v11"', "url": 'url = "http://v11.invalid"'}
+    section = {"folder": 'folder = "v11"', "url": 'url = "http://v11.invalid"', "pipeline": 'pipeline = "v1"'}
     del section[key]
     (home / "cv.toml").write_text("[servers.v11]\n" + "\n".join(section.values()) + "\n")
     with pytest.raises(ConfigError, match=rf"\[servers.v11\] has no {key}"):
@@ -86,13 +86,13 @@ def test_two_servers_may_share_a_folder_and_are_named_after_their_section(home):
     make_server(home, "v11")
     (home / "cv.toml").write_text(
         'default_server = "new"\n'
-        '[servers.new]\nfolder = "v11"\nurl = "http://new.invalid"\n'
-        '[servers.v05]\nfolder = "v11"\nurl = "http://old.invalid"\n'
+        '[servers.new]\nfolder = "v11"\nurl = "http://new.invalid"\npipeline = "v2"\n'
+        '[servers.v05]\nfolder = "v11"\nurl = "http://old.invalid"\npipeline = "v1"\n'
     )
     config = load_config(selected=["v05"], default_needed=True)
-    assert [(s.name, s.url, s.folder) for s in config.servers()] == [
-        ("v05", "http://old.invalid", home / "v11"),
-        ("new", "http://new.invalid", home / "v11"),
+    assert [(s.name, s.url, s.pipeline, s.folder) for s in config.servers()] == [
+        ("v05", "http://old.invalid", "v1", home / "v11"),
+        ("new", "http://new.invalid", "v2", home / "v11"),
     ]
 
 
@@ -138,14 +138,14 @@ def test_a_server_section_is_read_whole(home):
     make_server(home, "v11")
     (home / "cv.toml").write_text(
         '[servers.v11]\nfolder = "v11"\n'
-        'url = "https://cv.example"\ntoken = "abc"\n'
+        'url = "https://cv.example"\npipeline = "v2"\ntoken = "abc"\n'
         "[servers.v11.settings]\npages = 2\n"
         "[servers.v11.settings.extra_body.cv]\ntemperature = 0.4\n"
     )
 
     server = load_config().default
 
-    assert (server.name, server.url, server.token) == ("v11", "https://cv.example", "abc")
+    assert (server.name, server.url, server.pipeline, server.token) == ("v11", "https://cv.example", "v2", "abc")
     assert server.settings == {"pages": 2, "extra_body": {"cv": {"temperature": 0.4}}}
 
 

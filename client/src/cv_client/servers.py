@@ -1,12 +1,12 @@
 """The servers a CV is written with: one ``[servers.<name>]`` section each in ``cv.toml``.
 
-A section says where the server is and which of its pipelines to ask — one
-``url``, ``http://host/v1`` — its token, the
-``[settings]`` table forwarded to it untouched, and the folder that holds everything it is
-sent: your candidate files, any prompt, template or image you want instead of
-its own, and a ``cache/`` it fills itself. The client reads no file name in
-that folder: what the files mean is the server's business. Two sections may
-share a folder.
+A section says where the server is — its ``url``, ``http://host/v3``, and its
+token — which of its pipelines writes the CV, the ``[settings]`` table
+forwarded to it untouched, and the folder that holds everything it is sent:
+your candidate files, any prompt, template or image you want instead of its
+own, and a ``cache/`` it fills itself. The client reads no file name in that
+folder: what the files mean is the server's business, and so is what a
+pipeline's name means. Two sections may share a folder, or a server.
 
 A server's name is its section's name: the name ``--server_ver`` takes, the
 suffix its PDFs get and the job sub-folder it stores in. The default server,
@@ -32,8 +32,10 @@ class Server:
 
     name: str
     folder: Path
-    #: The server and its pipeline: ``http://host/v1``.
+    #: Where the server is: ``http://host/v3``.
     url: str
+    #: The server's pipeline that writes this section's CVs, by its name there.
+    pipeline: str
     token: Optional[str] = None
     #: Analyses postings and writes the letter: ``default_server`` in ``cv.toml``.
     default: bool = False
@@ -54,7 +56,7 @@ def read_server(base: Path, name: str, raw: Any) -> Server:
     """The server one section describes; its folder is relative to ``base``."""
     if not isinstance(raw, dict):
         raise ConfigError(f"servers.{name} must be a [servers.{name}] section")
-    for key in ("folder", "url"):
+    for key in ("folder", "url", "pipeline"):
         if not raw.get(key):
             raise ConfigError(f"[servers.{name}] has no {key}")
     folder = (base / raw["folder"]).resolve()
@@ -64,6 +66,7 @@ def read_server(base: Path, name: str, raw: Any) -> Server:
         name=name,
         folder=folder,
         url=raw["url"],
+        pipeline=raw["pipeline"],
         token=raw.get("token") or None,
         settings=dict(raw.get("settings") or {}),
     )

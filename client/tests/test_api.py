@@ -6,10 +6,13 @@ per AGENTS.md — fake at the boundary, not above it.
 
 from __future__ import annotations
 
+import contextlib
 import json
 
 import httpx
 import pytest
+from cv_contracts import PROTOCOL
+from pydantic import ValidationError
 
 from cv_client.api import CVError, HttpApi
 
@@ -23,30 +26,30 @@ def _health(protocol=None) -> httpx.Response:
 
 def _client_reporting(protocol) -> httpx.Client:
     return httpx.Client(
-        transport=httpx.MockTransport(lambda request: _health(protocol)), base_url="http://server.invalid/v1"
+        transport=httpx.MockTransport(lambda request: _health(protocol)), base_url="http://server.invalid/v3"
     )
 
 
 def test_another_protocol_stops_before_the_first_call():
-    api = HttpApi("http://server.invalid/v1", client=_client_reporting(3))
-    with pytest.raises(CVError, match="speaks protocol 3, this client speaks protocol 2"):
+    api = HttpApi("http://server.invalid/v3", client=_client_reporting(2))
+    with pytest.raises(CVError, match="speaks protocol 2, this client speaks protocol 3"):
         api._ensure_healthy()
 
 
 def test_a_server_that_does_not_say_is_protocol_1_and_refused():
-    api = HttpApi("http://server.invalid/v1", client=_client_reporting(None))
+    api = HttpApi("http://server.invalid/v3", client=_client_reporting(None))
     with pytest.raises(CVError, match="speaks protocol 1"):
         api._ensure_healthy()
 
 
 def test_the_same_protocol_is_quiet(capsys):
-    api = HttpApi("http://server.invalid/v1", client=_client_reporting(2))
+    api = HttpApi("http://server.invalid/v3", client=_client_reporting(PROTOCOL))
     api._ensure_healthy()
     assert capsys.readouterr().err == ""
 
 
 def test_the_health_check_keeps_the_servers_version():
-    api = HttpApi("http://server.invalid/v1", client=_client_reporting(2))
+    api = HttpApi("http://server.invalid/v3", client=_client_reporting(PROTOCOL))
     assert api.server_version == "?"
     api._ensure_healthy()
     assert api.server_version == "1.0.4"
@@ -71,11 +74,11 @@ class Broken(httpx.SyncByteStream):
 
 
 def _server(seen: list, *, events=None, status: int = 200) -> httpx.Client:
-    """/healthz on protocol 2; everything else recorded and answered."""
+    """/healthz on this protocol; everything else recorded and answered."""
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/healthz":
-            return _health(2)
+            return _health(PROTOCOL)
         seen.append(request)
         if request.url.path.endswith("/events"):
             if status != 200:
@@ -89,11 +92,11 @@ def _server(seen: list, *, events=None, status: int = 200) -> httpx.Client:
             200, json={"request_id": "r", "ok": True, "data": {"reattached": False, "deleted": 1, "running": 0}}
         )
 
-    return httpx.Client(transport=httpx.MockTransport(handler), base_url="http://server.invalid/v1")
+    return httpx.Client(transport=httpx.MockTransport(handler), base_url="http://server.invalid/v3")
 
 
 def test_a_stream_is_read_as_typed_events_skipping_pings_and_unknown_types():
-    api = HttpApi("http://server.invalid/v1", client=_server([]))
+    api = HttpApi("http://server.invalid/v3", client=_server([]))
     events = list(api.events("abc"))
     assert [(number, kind) for number, kind, _ in events] == [(1, "status"), (3, "store")]
     assert events[1][2].content() == b"%PDF"
@@ -101,13 +104,13 @@ def test_a_stream_is_read_as_typed_events_skipping_pings_and_unknown_types():
 
 def test_a_reconnect_says_where_it_got_to():
     seen: list = []
-    api = HttpApi("http://server.invalid/v1", client=_server(seen))
+    api = HttpApi("http://server.invalid/v3", client=_server(seen))
     list(api.events("abc", 7))
     assert seen[0].headers["last-event-id"] == "7"
 
 
 def test_a_stream_the_server_refuses_raises_with_its_status():
-    api = HttpApi("http://server.invalid/v1", client=_server([], status=404))
+    api = HttpApi("http://server.invalid/v3", client=_server([], status=404))
     with pytest.raises(CVError) as failure:
         list(api.events("abc"))
     assert failure.value.status == 404
@@ -116,7 +119,7 @@ def test_a_stream_the_server_refuses_raises_with_its_status():
 
 def test_a_broken_stream_raises_with_no_status_after_what_it_delivered():
     """No status: nothing answered, so there is something to reconnect to."""
-    api = HttpApi("http://server.invalid/v1", client=_server([], events=Broken()))
+    api = HttpApi("http://server.invalid/v3", client=_server([], events=Broken()))
     delivered = []
     with pytest.raises(CVError) as failure:
         for event in api.events("abc"):
@@ -127,15 +130,16 @@ def test_a_broken_stream_raises_with_no_status_after_what_it_delivered():
 
 def test_a_cv_job_is_sent_under_its_session_id():
     seen: list = []
-    api = HttpApi("http://server.invalid/v1", client=_server(seen))
-    api.create_cv({}, {"job_description.txt": b"posting"}, {}, "abc123")
+    api = HttpApi("http://server.invalid/v3", client=_server(seen))
+    api.create_cv("v1", {}, {"job_description.txt": b"posting"}, {}, "abc123")
     assert seen[0].headers["x-request-id"] == "abc123"
 
 
 def test_every_file_is_a_part_named_by_its_path_and_settings_go_as_json():
     seen: list = []
-    api = HttpApi("http://server.invalid/v1", client=_server(seen))
+    api = HttpApi("http://server.invalid/v3", client=_server(seen))
     api.create_cv(
+        "v1",
         {"candidate_profile.json": b"{}", "cache/steps/pool.json": b"[]"},
         {"job_description.txt": b"posting", "steps/key_points.json": b"[]"},
         {"pages": 2, "extra_body": {"cv": {"temperature": 0.4}}},
@@ -155,22 +159,34 @@ def test_every_file_is_a_part_named_by_its_path_and_settings_go_as_json():
 
 def test_no_settings_means_no_settings_part():
     seen: list = []
-    api = HttpApi("http://server.invalid/v1", client=_server(seen))
-    api.create_cv({}, {"job_description.txt": b"posting"}, {}, "abc123")
+    api = HttpApi("http://server.invalid/v3", client=_server(seen))
+    api.create_cv("v1", {}, {"job_description.txt": b"posting"}, {}, "abc123")
     assert b'name="settings"' not in seen[0].content
 
 
 def test_a_reset_has_to_say_all():
     seen: list = []
-    api = HttpApi("http://server.invalid/v1", client=_server(seen))
+    api = HttpApi("http://server.invalid/v3", client=_server(seen))
     assert api.reset().data.deleted == 1
-    assert (seen[0].method, seen[0].url.path, seen[0].url.query) == ("DELETE", "/v1/cv", b"all=")
+    assert (seen[0].method, seen[0].url.path, seen[0].url.query) == ("DELETE", "/v3/cv", b"all=")
 
 
-def test_the_url_names_the_pipeline_and_healthz_is_at_the_root():
-    api = HttpApi("http://server.invalid/v2")
-    assert api._client.build_request("POST", "/cv").url == "http://server.invalid/v2/cv"
+def test_only_the_calls_that_make_a_cv_name_the_pipeline():
     seen: list = []
-    reporting = httpx.Client(transport=httpx.MockTransport(lambda r: seen.append(r) or _health(2)))
-    HttpApi("http://server.invalid/v2", client=reporting).status()
+    api = HttpApi("http://server.invalid/v3", client=_server(seen))
+    api.create_cv("v2", {}, {"job_description.txt": b"posting"}, {}, "abc123")
+    assert b'name="pipeline"\r\n\r\nv2\r\n' in seen[0].content
+    for call in (lambda: api.render("v2", {}, {"cv.json": b"{}"}, {}), lambda: api.letter({}, {"a.txt": b"a"}, {})):
+        with contextlib.suppress(ValidationError):  # the stand-in answers every call with a session
+            call()
+    assert [r.url.path for r in seen] == ["/v3/cv", "/v3/cv/render", "/v3/letter"]
+    assert [b'name="pipeline"' in r.content for r in seen] == [True, True, False]
+
+
+def test_healthz_is_at_the_servers_root():
+    api = HttpApi("http://server.invalid/v3")
+    assert api._client.build_request("POST", "/cv").url == "http://server.invalid/v3/cv"
+    seen: list = []
+    reporting = httpx.Client(transport=httpx.MockTransport(lambda r: seen.append(r) or _health(PROTOCOL)))
+    HttpApi("http://server.invalid/v3", client=reporting).status()
     assert seen[0].url == "http://server.invalid/healthz"

@@ -1,7 +1,7 @@
 # Cutting a release
 
 The client has its own version, independent of the server's: a client talks to
-any server that speaks protocol 2, so the two are released apart. One thing you
+any server that speaks protocol 3, so the two are released apart. One thing you
 type: Actions → **Release** → *Run workflow* → `1.2.0` → *Run*. Nothing
 happens on your machine.
 
@@ -77,7 +77,7 @@ cv                           the Linux x86-64 executable, already +x
 cv-arm64                     the Linux arm64 executable, already +x
 cv.exe                       the Windows executable
 README.md                    the client README, links rewritten for this layout
-cv.toml                      [servers.v11]: folder v11, http://localhost:8080/v1; edit it
+cv.toml                      [servers.v11]: folder v11, http://localhost:8080/v3, pipeline v1; edit it
 posting.txt                  something to try it on
 v11/                         a server folder
   candidate_profile.json     the fictional set, ready to edit

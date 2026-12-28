@@ -6,8 +6,8 @@ what it cost.
 
 `cv` is a single executable. It keeps your CV data on your machine and
 sends it, per request, to an [ats-strike server](https://github.com/gcontini/ats-strike/blob/main/doc/server.md) that holds
-the model API keys and the LaTeX toolchain — or to several, each writing its
-own CV of the same posting. You need no Python, no API key of your own and no
+the model API keys and the LaTeX toolchain — or to several of its pipelines,
+each writing its own CV of the same posting. You need no Python, no API key of your own and no
 LaTeX install (for the client).
 
 ---
@@ -35,8 +35,8 @@ LaTeX install (for the client).
    `\includegraphics{photo.jpg}` is satisfied by a `photo.jpg` there.
    `candidate_signature.png` is just one such image: the stock template
    includes it, and a blank one is used if you have none. The server keeps its
-   own `cache/` in the folder: leave it alone. (These are the 1.x server's
-   files; a 0.5 server reads its own prompt set.)
+   own `cache/` in the folder: leave it alone. (These are the v1 pipeline's
+   files; `v2` reads its own prompt set.)
 
    Start from the fictional set in [`examples/candidate/`](../examples/candidate)
    — copy them into your server folder and edit.
@@ -50,27 +50,28 @@ LaTeX install (for the client).
 
    [servers.v11]
    folder  = "v11"                 # the folder above, relative to cv.toml
-   url     = "https://ats-strike.example.run.app/v1"   # the server, then its pipeline
+   url     = "https://ats-strike.example.run.app/v3"
+   pipeline = "v1"                 # which of the server's pipelines writes the CV
    token   = "the-bearer-token"    # only if the server requires one
 
    # Optional, sent to the server as is: what it means is the server's.
    # [servers.v11.settings]
    # pages = 2
    # [servers.v11.settings.extra_body.cv]  # a model role's settings instead
-   # temperature = 0.4                     # of all the server's (1.x)
+   # temperature = 0.4                     # of all the server's (v1)
    ```
 
 4. **Check it works:**
 
    ```bash
-   cv version                      # each server's version, and whether it talks protocol 2
+   cv version                      # each server's version, and whether it talks protocol 3
    cv submit-raw ../examples/posting.txt
    ```
 
-A second server — another version, say — is a second section, `[servers.v05]`,
-with its own `url` and a `folder` of its own or the same one (and
-`default_server = "v11"` says which analyses postings); `--server_ver v11
---server_ver v05` then writes one CV with each. The section name is the
+A second pipeline — or another server — is a second section, `[servers.v2]`,
+with its own `pipeline`, `url` and `folder` (and `default_server = "v11"` says
+which analyses postings); `--server_ver v11 --server_ver v2` then writes one CV
+with each. The section name is the
 `--server_ver` name and the suffix of that server's PDFs. The full rules are in
 [`doc/client.md`](../doc/client.md#configuration).
 
@@ -173,7 +174,7 @@ it pipes straight into `jq`. The default server makes it, or the one
 
 ```bash
 cv render ~/applications/CV/26-01-15/Acme_Head_of_IT/v11/cv.json
-cv render ~/applications/CV/26-01-15/Acme_Head_of_IT/v05/cv.tex --server_ver v05
+cv render ~/applications/CV/26-01-15/Acme_Head_of_IT/v2/cv.tex --server_ver v2
 ```
 
 Give it a `.json` document to render from the content, or a `.tex` to compile
@@ -239,14 +240,14 @@ and `cv submit -v posting.txt` do the same thing.
 │   └── 26-01-15/
 │       └── Acme_Corp_Head_of_IT/
 │           ├── cv_jordan_rivera_head_of_it.pdf       the default server's CV
-│           ├── cv_jordan_rivera_head_of_it_v05.pdf   another server's, its name at the end
+│           ├── cv_jordan_rivera_head_of_it_v2.pdf    another section's, its name at the end
 │           ├── analysis.json            match score, salary, skills, gaps
 │           ├── job_description.txt      the posting
 │           ├── cover_letter.txt         with --cover-letter
 │           ├── log.log                  every step, and each server's own lines
 │           ├── v11/                     cv.json (the content), cv.tex, steps/*.json,
 │           │                            the images cv.tex includes
-│           └── v05/                     the same, from v05
+│           └── v2/                      the same, from v2
 ├── discarded/26-01-15/…                 postings you or the analysis said no to
 ├── error/26-01-15/…                     rejected or failed, with a .log beside it
 └── applications.xlsx                    one row per delivered CV
@@ -282,7 +283,7 @@ failed attempts included.
 |---|---|
 | `cannot reach the ats-strike server at …` | The server is down or the URL is wrong. `curl <url>/healthz` to check. |
 | `401` / `a valid bearer token is required` | The server wants a token: set `token` in its `cv.toml` section. |
-| `speaks protocol 1, this client speaks protocol 2` | That server is older (or newer) than this client: update one of them. |
+| `speaks protocol 2, this client speaks protocol 3` | That server is older (or newer) than this client: update one of them. |
 | `file 'candidate_profile.json' is required` | Put it in that server's folder. |
 | `no default_server is set in cv.toml` | With more than one server configured, set `default_server = "v11"` (a section name) in `cv.toml`. |
 | `no clipboard here: neither DISPLAY nor WAYLAND_DISPLAY…` | Install `xclip` or `wl-clipboard`, or use `watch` instead — it needs no clipboard. |

@@ -7,8 +7,9 @@
     verbose        = false
 
     [servers.v11]
-    folder = "v11"                  # relative to this file
-    url    = "https://..."
+    folder   = "v11"                # relative to this file
+    url      = "https://.../v3"
+    pipeline = "v1"
 
 See :mod:`.servers` for what a section holds. A flag beats ``cv.toml``.
 Nothing here reads the network or the job folders.

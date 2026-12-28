@@ -25,15 +25,27 @@ def follow(api, server, job=JOB, **kw):
 def test_a_posting_is_its_own_session():
     """The same text, the same session; another text, another one. A hex
     SHA-256 is 64 characters, exactly what the server takes as an id."""
-    assert session_id(JOB["job_description.txt"]) == session_id(JD_TEXT.encode())
-    assert session_id(JOB["job_description.txt"]) != session_id(JOB["job_description.txt"] + b" ")
-    assert len(session_id(JOB["job_description.txt"])) == 64
+    assert session_id(JOB["job_description.txt"], "v1") == session_id(JD_TEXT.encode(), "v1")
+    assert session_id(JOB["job_description.txt"], "v1") != session_id(JOB["job_description.txt"] + b" ", "v1")
+    assert len(session_id(JOB["job_description.txt"], "v1")) == 64
+
+
+def test_a_posting_is_a_session_per_pipeline(api, server):
+    """The server finds a session by its id alone: with one id for both, a v1 run that
+    was interrupted would be replayed as v2's CV."""
+    seen = []
+    for pipeline in ("v1", "v2"):
+        follow(api, replace(server, pipeline=pipeline))
+        assert api.seen_pipeline == pipeline
+        seen.append(api.seen_request_id)
+    assert seen == [session_id(JOB["job_description.txt"], p) for p in ("v1", "v2")]
+    assert len(set(seen)) == 2 and {len(i) for i in seen} == {64}
 
 
 def test_the_pack_the_job_and_the_settings_are_sent_under_the_session_id(api, server):
     server = replace(server, settings={"pages": 2})
     follow(api, server)
-    assert api.seen_request_id == session_id(JOB["job_description.txt"])
+    assert api.seen_request_id == session_id(JOB["job_description.txt"], server.pipeline)
     assert api.seen_job == JOB
     assert api.seen_settings == {"pages": 2}
     assert "candidate_profile.json" in api.seen_pack
@@ -73,7 +85,7 @@ def test_a_failed_job_is_acknowledged_then_raised_with_its_cause(api, server):
         follow(api, server)
     assert failure.value.status == 504
     assert "provider_timeout" in str(failure.value)
-    assert failure.value.request_id == session_id(JOB["job_description.txt"])
+    assert failure.value.request_id == session_id(JOB["job_description.txt"], server.pipeline)
     assert api.calls[-1] == "acknowledge"
 
 

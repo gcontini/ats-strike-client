@@ -7,7 +7,8 @@ transport would touch one file.
 Every pipeline call sends the same three parts — the ``pack`` (the server
 folder's files), the ``job`` (the posting as that server sees it) and the
 ``settings`` — and the client reads none of them: what they mean is the
-server's business. What a reply wants kept comes back as things to store.
+server's business. The two calls that make a CV also name the ``pipeline``
+that makes it. What a reply wants kept comes back as things to store.
 
 Every call returns the server's :class:`Envelope` rather than just its
 payload, because the ``request_id`` in it is what a failure is reported
@@ -89,7 +90,7 @@ class CVApi(Protocol):
     def analyze(self, pack: Files, job: Files, settings: Mapping[str, Any]) -> Envelope[Analysed]: ...
 
     def create_cv(
-        self, pack: Files, job: Files, settings: Mapping[str, Any], request_id: str
+        self, pipeline: str, pack: Files, job: Files, settings: Mapping[str, Any], request_id: str
     ) -> Envelope[CVSession]: ...
 
     def events(self, request_id: str, after: int = 0) -> Iterator[Event]: ...
@@ -98,7 +99,7 @@ class CVApi(Protocol):
 
     def reset(self) -> Envelope[Cleanup]: ...
 
-    def render(self, pack: Files, job: Files, settings: Mapping[str, Any]) -> Envelope[Rendered]: ...
+    def render(self, pipeline: str, pack: Files, job: Files, settings: Mapping[str, Any]) -> Envelope[Rendered]: ...
 
     def letter(self, pack: Files, job: Files, settings: Mapping[str, Any]) -> Envelope[Letter]: ...
 
@@ -107,7 +108,7 @@ class CVApi(Protocol):
 class HttpApi:
     """:class:`CVApi` over HTTP."""
 
-    #: The server section's ``url``, which names the pipeline: ``http://host/v1``.
+    #: The server section's ``url``: ``http://host/v3``.
     #: Every call goes under it but ``/healthz``, which is at the server's root.
     base_url: str
     token: Optional[str] = None
@@ -146,14 +147,16 @@ class HttpApi:
         self._ensure_healthy()
         return self._send("POST", "/jd/analysis", Analysed, **_parts(pack, job, settings))
 
-    def create_cv(self, pack: Files, job: Files, settings: Mapping[str, Any], request_id: str) -> Envelope[CVSession]:
+    def create_cv(
+        self, pipeline: str, pack: Files, job: Files, settings: Mapping[str, Any], request_id: str
+    ) -> Envelope[CVSession]:
         """Start a CV job as session ``request_id``, or find the one it already is."""
         self._ensure_healthy()
         return self._send(
             "POST",
             "/cv",
             CVSession,
-            **_parts(pack, job, settings),
+            **_parts(pack, job, settings, pipeline),
             headers={"X-Request-Id": request_id},
             request_id=request_id,
         )
@@ -185,9 +188,9 @@ class HttpApi:
         self._ensure_healthy()
         return self._send("DELETE", "/cv", Cleanup, params={"all": ""})
 
-    def render(self, pack: Files, job: Files, settings: Mapping[str, Any]) -> Envelope[Rendered]:
+    def render(self, pipeline: str, pack: Files, job: Files, settings: Mapping[str, Any]) -> Envelope[Rendered]:
         self._ensure_healthy()
-        return self._send("POST", "/cv/render", Rendered, **_parts(pack, job, settings))
+        return self._send("POST", "/cv/render", Rendered, **_parts(pack, job, settings, pipeline))
 
     def letter(self, pack: Files, job: Files, settings: Mapping[str, Any]) -> Envelope[Letter]:
         self._ensure_healthy()
@@ -275,8 +278,8 @@ class HttpApi:
         )
 
 
-def _parts(pack: Files, job: Files, settings: Mapping[str, Any]) -> Dict[str, Any]:
-    """A pipeline request's three parts, as httpx takes them.
+def _parts(pack: Files, job: Files, settings: Mapping[str, Any], pipeline: Optional[str] = None) -> Dict[str, Any]:
+    """A request's three parts, and the pipeline of the calls that make a CV, as httpx takes them.
 
     Every file is its own ``pack`` or ``job`` part, named by its path: a list
     and not a mapping, because they share their field name. ``settings`` goes
@@ -288,6 +291,8 @@ def _parts(pack: Files, job: Files, settings: Mapping[str, Any]) -> Dict[str, An
         for name, blob in source.items()
     ]
     data = {"settings": json.dumps(dict(settings))} if settings else {}
+    if pipeline is not None:
+        data["pipeline"] = pipeline
     return {"files": files, "data": data}
 
 

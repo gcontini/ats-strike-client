@@ -25,8 +25,10 @@ from .ui import fail, warn
 
 EPILOGUE = """\
 files:
-  cv.toml has a [servers.<name>] section per server: folder, url, token,
-  [settings]. The folder holds every file that server is sent:
+  cv.toml has a [servers.<name>] section per server: folder, url, pipeline,
+  token, [settings]. The pipeline is the one of that server that writes the
+  CV; two sections may name two pipelines of one server. The folder holds
+  every file that server is sent:
   candidate_profile.json, candidate_data.json, candidate_preferences.md, and
   any prompt, template or image you want used instead of the server's own.
   The section name is the name --server_ver takes and the suffix its PDFs
@@ -46,7 +48,7 @@ servers:
 examples:
   cv watch --out ~/applications
   cv clipboard --cover-letter yes
-  cv watch --yes --auto-exit --server_ver v11 --server_ver v05
+  cv watch --yes --auto-exit --server_ver v11 --server_ver v2
   cv submit posting.txt
   cv submit-raw posting.txt -o cv.pdf -o cv.json
   cv analysis --in posting.txt
