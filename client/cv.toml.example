@@ -29,7 +29,7 @@ folder = "v2"
 # Where the server is: its URL, then /v3.
 url = "http://localhost:8080/v3"
 
-# The pipeline of that server that writes this section's CVs.
+# The pipeline of that server that writes this section's CVs: "v2" or "v05".
 pipeline = "v2"
 
 # Only if the server requires one (it answers 401 without it).
@@ -41,3 +41,13 @@ pipeline = "v2"
 # settings in the server's models.toml for the request. Roles: analysis, letter.
 # [servers.v2.settings.extra_body.analysis]
 # temperature = 0.4
+#
+# The pipeline v05 also reads pages (the CV's page limit, 2 if absent) and the
+# roles cv, review, highlight:
+# [servers.v05.settings]
+# pages = 2
+# [servers.v05.settings.extra_body.cv]
+# temperature = 0.9
+# enable_thinking = true
+# thinking_budget = 7000
+# max_completion_tokens = 24500

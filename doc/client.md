@@ -326,7 +326,7 @@ verbose      = false              # same as -v on every run
 [servers.v2]                      # one section per server
 folder  = "v2"                    # its server folder, relative to this file
 url     = "https://ats-strike.example.run.app/v3"
-pipeline = "v2"                   # the server's pipeline that writes this section's CVs
+pipeline = "v2"                   # the server's pipeline that writes this section's CVs: v2 | v05
 token   = "the-bearer-token"      # only if the server requires one
 
 [servers.v2.settings.extra_body.analysis]   # sent as is; what it means is the server's
@@ -352,7 +352,9 @@ mode, and writes the cover letter. `settings` is forwarded to the server
 untouched with every request, so its keys are whatever that server reads. The
 server reads `extra_body.analysis` and `extra_body.letter`: what that model role
 runs on instead of the server's `models.toml` settings, all of them, not just
-the keys you set.
+the keys you set. For a section with `pipeline = "v05"` it also reads `pages` and
+`extra_body` of the roles `cv`, `review` and `highlight`: see
+[its settings](https://github.com/gcontini/ats-strike/blob/main/doc/cv-pipeline-v05.md#settings).
 
 `cv.toml` holds the tokens, so it is git-ignored.
 
