@@ -1,12 +1,18 @@
 # Cutting a release
 
-The client has its own version, independent of the server's: a client talks to
-any server that speaks protocol 3, so the two are released apart. One thing you
-type: Actions → **Release** → *Run workflow* → `1.2.0` → *Run*. Nothing
-happens on your machine.
+One thing you type: Actions → **Release** → *Run workflow* → `3.2.0` → *Run*.
+Nothing happens on your machine.
+
+The version is `<protocol>.<pipelines>.<minor>`, the same scheme as the
+server's: the protocol the client speaks, the newest pipeline the server had
+when the client was released, and a count of the client's own releases that
+starts again at `0` when either of the others changes. A client talks to any
+server with the same first number, so the two are released apart and their
+minors differ. The full rule is in the server's
+[Cutting a release](https://github.com/gcontini/ats-strike/blob/main/doc/release.md#what-the-version-means).
 
 `.github/workflows/release.yml` writes that number into `client/pyproject.toml`
-and `uv.lock`, commits it, tags `v1.2.0`, builds the binaries from that tag
+and `uv.lock`, commits it, tags `v3.2.0`, builds the binaries from that tag
 and publishes them as `.tar.gz` and `.zip` archives on the release page.
 
 The server image and the doc site are released from
@@ -22,13 +28,13 @@ release; without that block the push is refused with a 403.
 
 ## Running it
 
-Type the number bare: `1.2.0`, not `v1.2.0`. The tag gets the `v`.
+Type the number bare: `3.2.0`, not `v3.2.0`. The tag gets the `v`.
 
 It refuses, before writing anything, when:
 
 | Refusal | Why |
 |---|---|
-| the version is not `MAJOR.MINOR.PATCH` | the tag and the archive name are built from it |
+| the version is not three numbers, `PROTOCOL.PIPELINES.MINOR` | the tag and the archive name are built from it |
 | you dispatched from a branch other than `main` | a release that is not on the main line is a release nobody can reconstruct |
 | `v<version>` is already on the remote | re-releasing a version silently is how two different binaries end up with one number |
 
@@ -91,7 +97,7 @@ sends that folder's files to, so the archive works as soon as it is extracted
 and `url` points at your server:
 
 ```bash
-mkdir ats-strike && tar xzf ats-strike-client-1.2.0.tar.gz -C ats-strike
+mkdir ats-strike && tar xzf ats-strike-client-3.2.0.tar.gz -C ats-strike
 cd ats-strike
 $EDITOR cv.toml              # url, and token if the server wants one
 ./cv submit-raw posting.txt
@@ -106,7 +112,7 @@ folder wherever you stand.
 |---|---|---|
 | `tag` | nothing — the branch and the tag are pushed with `--atomic`, so they land together or not at all | fix it and dispatch again |
 | a later job, transiently — a runner flake | the bump commit and the tag, no release | **Re-run failed jobs**. `tag` is skipped and its `sha` output carries over, so the re-run builds the same commit. |
-| a later job, for a real reason — the Windows build broke | the same | the release was never valid. Fix it on `main` and release the next patch number. |
+| a later job, for a real reason — the Windows build broke | the same | the release was never valid. Fix it on `main` and release the next minor number. |
 
 **The release commit does not run CI.** Pushes made with `GITHUB_TOKEN` do not
 trigger further workflow runs, so: **release only from a green `main`.**
