@@ -65,7 +65,7 @@ A move never overwrites: a name already taken gets `_2`, `_3`. Only
 `error/<day>/` replaces what has the same name.
 
 **Retrying** is moving a folder: from `error/` back into `incoming/`. A
-folder that already holds its CVs (`v11/cv.json`, …) is sent to each server
+folder that already holds its CVs (`v2/cv.json`, …) is sent to each server
 with what that server stored, and rendered again — one LaTeX compile, no model
 call, no new spreadsheet row. To have a CHECK posting written without being
 asked, write `APPROVED` into its `approval_status.txt`. `approval_status.txt`
@@ -185,7 +185,7 @@ model call.
 ### `render` — compile an edited CV
 
 ```bash
-cv render ~/applications/CV/26-01-15/Acme_Head_of_IT/v11/cv.json
+cv render ~/applications/CV/26-01-15/Acme_Head_of_IT/v2/cv.json
 cv render ~/applications/CV/26-01-15/Acme_Head_of_IT/v2/cv.tex --server_ver v2 --output /tmp/preview.pdf
 ```
 
@@ -228,7 +228,7 @@ more on `watch`, `clipboard` and `submit` — the named servers write one each,
 one after the other, and the default still analyses every posting, once:
 
 ```bash
-cv watch --server_ver v11 --server_ver v2
+cv watch --server_ver v2 --server_ver other
 ```
 
 The folder is delivered once every server has finished or failed: to `CV/`
@@ -304,11 +304,10 @@ server folders:
 gab/                               the data folder: where cv.toml is
   cv(.exe)   cv.toml
   incoming/  analyzed/  approved/  CV/  discarded/  error/  applications.xlsx
-  v11/                             a server folder, named by a section of cv.toml
+  v2/                              a server folder, named by a section of cv.toml
     candidate_profile.json  candidate_data.json  candidate_preferences.md
     candidate_signature.png  sys_prompt_*.txt  resume.tex.jinja  ...
     cache/                         the server's own; sent with every request
-  v2/ ...
 ```
 
 A flag beats `cv.toml`. Nothing is read from a server folder: everything in it
@@ -320,24 +319,22 @@ Looked for as `--config`, then `$ATS_CONFIG`, then `cv.toml` in `--data-dir`
 (the current folder by default).
 
 ```toml
-default_server = "v11"            # analyses postings, writes the letter; optional with one server
+default_server = "v2"             # analyses postings, writes the letter; optional with one server
 cover_letter = "no"               # no | yes
 verbose      = false              # same as -v on every run
 
-[servers.v11]                     # one section per server
-folder  = "v11"                   # its server folder, relative to this file
+[servers.v2]                      # one section per server
+folder  = "v2"                    # its server folder, relative to this file
 url     = "https://ats-strike.example.run.app/v3"
-pipeline = "v1"                   # the server's pipeline that writes this section's CVs
+pipeline = "v2"                   # the server's pipeline that writes this section's CVs
 token   = "the-bearer-token"      # only if the server requires one
 
-[servers.v11.settings]            # sent as is; what it means is the server's
-pages = 2
-[servers.v11.settings.extra_body.cv]   # a v1 setting
+[servers.v2.settings.extra_body.analysis]   # sent as is; what it means is the server's
 temperature = 0.4
 
-[servers.v2]                      # another pipeline of the same server
-folder  = "v2"                    # two sections may also share a folder
-url     = "https://ats-strike.example.run.app/v3"
+[servers.other]                   # a second server
+folder  = "v2"                    # two sections may share a folder
+url     = "http://localhost:8080/v3"
 pipeline = "v2"
 ```
 
@@ -352,14 +349,10 @@ mode that needs one, stops the client before anything starts.
 
 Exactly one server is the default: it analyses every posting, in every
 mode, and writes the cover letter. `settings` is forwarded to the server
-untouched with every request, so its keys are whatever that server reads. For
-pipeline `v1`: `pages` (the page limit the CV must fit, default 2) and
-`extra_body.<role>` — what one model role runs on instead of the server's
-`models.toml` settings, all of them, not just the keys you set. The v1 roles
-are the CV's steps: `jd_evaluation`, `profile_scoring`, `format_selection`,
-`cv`, `duties`, `validation`, `highlight`. `extra_body.analysis` and
-`extra_body.letter` are read whatever the pipeline. `v2` reads no setting of
-its own.
+untouched with every request, so its keys are whatever that server reads. The
+server reads `extra_body.analysis` and `extra_body.letter`: what that model role
+runs on instead of the server's `models.toml` settings, all of them, not just
+the keys you set.
 
 `cv.toml` holds the tokens, so it is git-ignored.
 
@@ -368,8 +361,8 @@ its own.
 Every file in it is sent with every request to each server whose section
 names it, sub-folders included, under its path relative to the folder — and
 only that server's folder: nothing is taken from anywhere else, so each one
-is self-contained. What a file is for is the server's business; pipeline `v1`,
-the analysis and the letter read these (`v2` has its own prompt set):
+is self-contained. What a file is for is the server's business; this one reads
+these:
 
 | File | What it is | Needed |
 |---|---|---|
@@ -377,10 +370,9 @@ the analysis and the letter read these (`v2` has its own prompt set):
 | `candidate_data.json` | Name, email, phone, LinkedIn, languages, location, education. Printed by the template as-is; no model is shown it. Its `name` also names your PDFs. | **yes** |
 | `candidate_preferences.md` | What you want from a job, in prose. Scored against each posting. | for analysis |
 | `resume.tex.jinja` | Your own LaTeX template. | no — the server's is used |
-| `sys_prompt_jd_evaluation.txt`, `sys_prompt_profile_scoring.txt`, `sys_prompt_format_selection.txt`, `sys_prompt_cv_body.txt`, `sys_prompt_cv_duties.txt`, `sys_prompt_validation_body.txt`, `sys_prompt_validation_duties.txt`, `sys_prompt_highlight.txt`, `sys_prompt_letter.txt`, `sys_prompt_analysis.txt` | Your own prompts. | no — same |
-| `cv_body_schema.json`, `cv_duties_schema.json` | Your own JSON schemas for the CV body and for an experience: the writer is shown them, so a field you add here and in your template reaches the page. | no — same |
+| `sys_prompt_<name>.txt` | Your own prompt instead of the server's: `analysis`, `letter`, or [one of the pipeline's](https://github.com/gcontini/ats-strike/blob/main/doc/CV-PIPELINE-V2.md#61-changing-prompts-for-one-request). | no — same |
 | `*.png`, `*.jpg`, `*.jpeg` | Images, under their own file name — the name your template includes them under. `candidate_signature.png` is just one such image: the stock template includes it, and the server has a blank one if you do not. | no |
-| `cache/` | The server's own store: where it keeps things between requests. Leave it alone. | — |
+| `cache/` | The server's own store, built from your profile on the first CV. Delete it after you change the profile. | — |
 
 Start from the fictional set in the repository's `examples/candidate/`, and
 from `client/cv.toml.example`.
@@ -402,15 +394,15 @@ from `client/cv.toml.example`.
 │   └── 26-01-15/
 │       └── Acme_Corp_Head_of_IT/
 │           ├── cv_jordan_rivera_head_of_it.pdf       the default server's CV
-│           ├── cv_jordan_rivera_head_of_it_v2.pdf    any other section's: its name at the end
+│           ├── cv_jordan_rivera_head_of_it_other.pdf any other section's: its name at the end
 │           ├── analysis.json            match score, salary, skills, gaps
 │           ├── job_description.txt      the posting, whatever the file was called
 │           ├── approval_status.txt      your answer, when you were asked
 │           ├── cover_letter.txt         with --cover-letter
 │           ├── log.log                  every step, and each server's own lines
-│           ├── v11/                     what v11 stored: cv.json, cv.tex,
+│           ├── v2/                      what v2 stored: cv.json, cv.tex,
 │           │                            steps/*.json, the images cv.tex includes
-│           └── v2/                      what v2 stored
+│           └── other/                   what other stored
 ├── discarded/26-01-15/…                 postings you or the analysis said no to
 ├── error/26-01-15/…                     rejected or failed, with a .log beside it
 └── applications.xlsx                    one row per delivered posting
@@ -434,7 +426,7 @@ too, so `cv.tex` there compiles by hand. A server is sent `job_description.txt`,
 `analysis.json` and everything in its own subfolder — which is how a folder
 that already holds its CV is rendered rather than written again.
 
-To revise a CV: edit `<job>/v11/cv.json` and run `cv render` on it — one
+To revise a CV: edit `<job>/v2/cv.json` and run `cv render` on it — one
 LaTeX compile, no model calls. Editing the `.tex` and rendering that works
 too. The spreadsheet's own header row is the schema: rename, reorder or add
 columns in your copy and the rows follow. A column named like a field of the
@@ -446,24 +438,23 @@ job — the analysis, the CV as it streamed in, the letter — under the server'
 name:
 
 ```text
-2026-01-15T09:30:12 ✍ v11: writing the CV (this takes minutes)...
+2026-01-15T09:30:12 ✍ v2: writing the CV (this takes minutes)...
 2026-01-15T09:30:12    started
-2026-01-15T09:30:12    jd_evaluation
-  v11 2026-01-15T09:30:33+00:00 INFO    [cv.jd_evaluation]   ⏱ [jd_evaluation] deepseek-flash 21.2s | input=1847, thinking=7256, output=832, …
-2026-01-15T09:30:33    profile_scoring
+2026-01-15T09:30:12    Job reading
+  v2 2026-01-15T09:30:33+00:00 INFO    [Job reading]   ⏱ [allocate] qwen3.8-flash 21.2s | input=1847, thinking=7256, output=832, …
+2026-01-15T09:30:33    Content choice
 …
-  v11 2026-01-15T09:35:24+00:00 INFO    [run] Σ 21 model call(s), 961.4s | input=64148, thinking=161200, output=14091
-2026-01-15T09:35:25 v11: CV Path: cv_jordan_rivera_head_of_it.pdf
+  v2 2026-01-15T09:33:04+00:00 INFO    [run] Σ 7 model call(s), 171.4s | input=64148, thinking=31200, output=14091
+2026-01-15T09:33:05 v2: CV Path: cv_jordan_rivera_head_of_it.pdf
 ```
 
 One line per model call is what it cost, and the `Σ` line is the whole run —
 failed attempts included. The steps that make several calls make them at
 once, so the calls' seconds add up to more than the run took.
 
-`steps/` holds what each step handed the next one, as the server streamed it (here,
-pipeline `v1`): the posting's key points, your profile with its scores and the evidence
-for them, the format chosen and why, the CV before and after validation, and
-the highlighted CV. A CV that failed half-way keeps the steps it finished,
+`steps/` holds what each step handed the next one, as the server streamed it:
+the posting's requirements placed on your skill tree, what the CV shows, and the
+wording chosen for it. A CV that failed half-way keeps the steps it finished,
 under `error/`.
 
 ## What leaves your machine

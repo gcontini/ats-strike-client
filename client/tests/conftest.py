@@ -59,9 +59,9 @@ JD_TEXT = "We are hiring a Head of IT. Responsibilities and requirements. " * 30
 PDF = b"%PDF-fake"
 TEX = r"\documentclass{article}"
 #: The intermediate result the fake session hands over.
-KEY_POINTS = [{"id": 1, "requirement": "IT management", "keywords": ["IT"], "importance": 90}]
+ALLOCATION = {"title": "Head of IT", "requirements": [{"name": "IT management", "importance": 90}]}
 #: A line the server logged, and the line adding up its model calls.
-LOG_LINE = "2026-01-15T09:00:00 INFO    [cv.jd_evaluation] ⏱ [cv] gpt-fake 1.2s | input=10, thinking=0, output=20"
+LOG_LINE = "2026-01-15T09:00:00 INFO    [Job reading] ⏱ [allocate] gpt-fake 1.2s | input=10, thinking=0, output=20"
 TOTAL_LINE = "2026-01-15T09:00:05 INFO    [run] Σ 1 model call(s), 1.2s | input=10, thinking=0, output=20"
 
 
@@ -129,10 +129,10 @@ def cv_session() -> list:
     document, the tex, the PDF, the total, then done."""
     return [
         ("status", Status(status="started")),
-        ("status", Status(status="jd_evaluation")),
+        ("status", Status(status="Job reading")),
         ("store", log_item(LOG_LINE)),
-        ("store", step("steps/key_points.json", json.dumps(KEY_POINTS, indent=2))),
-        ("status", Status(status="profile_scoring", detail="1 key points, tokens used=30")),
+        ("store", step("steps/allocation.json", json.dumps(ALLOCATION, indent=2))),
+        ("status", Status(status="Content choice", detail="Job reading: 1 requirement, tokens used=30")),
         ("store", step("cv.json", json.dumps(document(), indent=2, ensure_ascii=False))),
         ("store", step("cv.tex", TEX)),
         ("store", StoreItem.from_content("CV", "cv", "cv.pdf", PDF)),
@@ -283,16 +283,16 @@ def make_server(parent: Path, name: str, *, default: bool = False, settings=None
     for filename in files:
         shutil.copy(EXAMPLE_CANDIDATE / filename, folder / filename)
     url = f"http://{name}.invalid"
-    return Server(name=name, folder=folder, url=url, pipeline="v1", default=default, settings=settings or {})
+    return Server(name=name, folder=folder, url=url, pipeline="v2", default=default, settings=settings or {})
 
 
 def write_cv_toml(parent: Path, names, *, default=None, extra: str = "") -> Path:
     """``parent/cv.toml``: ``extra`` at the top, then a section per server
     name, each using the folder of the same name, ``http://<name>.invalid`` and
-    pipeline ``v1``."""
+    pipeline ``v2``."""
     text = extra + (f'default_server = "{default}"\n' if default else "")
     for name in names:
-        text += f'\n[servers.{name}]\nfolder = "{name}"\nurl = "http://{name}.invalid"\npipeline = "v1"\n'
+        text += f'\n[servers.{name}]\nfolder = "{name}"\nurl = "http://{name}.invalid"\npipeline = "v2"\n'
     path = parent / "cv.toml"
     path.write_text(text, encoding="utf-8")
     return path
@@ -310,8 +310,8 @@ def servers_dir(tmp_path) -> Path:
 
 @pytest.fixture
 def server(servers_dir) -> Server:
-    """The default server, ``v11``."""
-    return make_server(servers_dir, "v11", default=True)
+    """The default server, ``v2``."""
+    return make_server(servers_dir, "v2", default=True)
 
 
 @pytest.fixture
@@ -376,7 +376,7 @@ def make_job(
 ) -> Path:
     """A job folder as the client, an earlier run or you might leave it.
 
-    ``files`` are extra files by path, ``/`` allowed, e.g. ``**{"v11/cv.json": ...}``.
+    ``files`` are extra files by path, ``/`` allowed, e.g. ``**{"v2/cv.json": ...}``.
     """
     folder = parent / name
     folder.mkdir(parents=True)
@@ -402,4 +402,4 @@ def console():
 def writer(api, config):
     from cv_client.stages.generation import CvWriter
 
-    return CvWriter(calls_for(config, {"v11": api}), config)
+    return CvWriter(calls_for(config, {"v2": api}), config)

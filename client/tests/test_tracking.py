@@ -54,8 +54,8 @@ def test_the_cv_path_is_recorded(tracker, tmp_path):
 
 
 def test_the_generator_is_recorded_between_notes_and_weblink(tracker, tmp_path):
-    tracker.record(tmp_path / "job", analysis(), generator="v11|1.2.1")
-    assert read_row(tracker.xlsx_path)["generator"] == "v11|1.2.1"
+    tracker.record(tmp_path / "job", analysis(), generator="v2|1.2.1")
+    assert read_row(tracker.xlsx_path)["generator"] == "v2|1.2.1"
     assert HEADERS[HEADERS.index("notes") + 1] == "generator"
 
 

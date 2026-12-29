@@ -2,14 +2,14 @@
 
 ``cv.toml`` holds the client's settings and one section per server::
 
-    default_server = "v11"
+    default_server = "v2"
     cover_letter   = "no"           # "no" | "yes"
     verbose        = false
 
-    [servers.v11]
-    folder   = "v11"                # relative to this file
+    [servers.v2]
+    folder   = "v2"                 # relative to this file
     url      = "https://.../v3"
-    pipeline = "v1"
+    pipeline = "v2"
 
 See :mod:`.servers` for what a section holds. A flag beats ``cv.toml``.
 Nothing here reads the network or the job folders.

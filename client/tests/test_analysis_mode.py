@@ -23,7 +23,7 @@ def posting(tmp_path):
 @pytest.fixture
 def apis(api, monkeypatch):
     """Each server's fake, by its URL: the mode's own HttpApi, replaced."""
-    by_url = {"http://v11.invalid": api, "http://v05.invalid": FakeApi()}
+    by_url = {"http://v2.invalid": api, "http://v05.invalid": FakeApi()}
     monkeypatch.setattr("cv_client.modes.HttpApi", lambda url, **kw: by_url[url])
     return by_url
 
@@ -71,13 +71,13 @@ def test_the_server_s_log_lines_show_on_stderr_with_verbose_only(posting, config
     analysis_mode.run(config, posting)
     assert LOG_LINE not in capsys.readouterr().err
     analysis_mode.run(replace(config, verbose=True), posting)
-    assert f"  v11 {LOG_LINE}" in capsys.readouterr().err
+    assert f"  v2 {LOG_LINE}" in capsys.readouterr().err
 
 
 def test_only_the_result_goes_to_stdout(posting, servers_dir, server, apis, tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("ATS_CONFIG", raising=False)
-    write_cv_toml(servers_dir, ["v11"])
+    write_cv_toml(servers_dir, ["v2"])
 
     assert cli.main(["analysis", "--in", str(posting), "--data-dir", str(servers_dir), "-v"]) == 0
 
@@ -88,8 +88,8 @@ def test_only_the_result_goes_to_stdout(posting, servers_dir, server, apis, tmp_
 
 def test_server_ver_on_the_command_line(posting, servers_dir, server, apis, tmp_path, monkeypatch, capsys):
     make_server(servers_dir, "v05")
-    write_cv_toml(servers_dir, ["v11", "v05"])
+    write_cv_toml(servers_dir, ["v2", "v05"])
 
     assert cli.main(["analysis", "--in", str(posting), "--data-dir", str(servers_dir), "--server-ver", "v05"]) == 0
     assert apis["http://v05.invalid"].calls == ["analyze"]
-    assert apis["http://v11.invalid"].calls == []
+    assert apis["http://v2.invalid"].calls == []

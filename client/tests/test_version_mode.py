@@ -46,17 +46,17 @@ def _serving(monkeypatch, protocols: dict) -> None:
 
 
 def test_a_server_on_this_protocol_is_reported_and_exits_zero(monkeypatch, capsys, config):
-    _serving(monkeypatch, {"http://v11.invalid": PROTOCOL})
+    _serving(monkeypatch, {"http://v2.invalid": PROTOCOL})
     assert version_mode.run(config) == 0
     out = capsys.readouterr().out.splitlines()
     assert out[0] == f"version {__version__}"
-    assert out[1].startswith("server v11: v1.1.0 at http://v11.invalid")
+    assert out[1].startswith("server v2: v1.1.0 at http://v2.invalid")
     assert "speaks this client's protocol" in out[1]
 
 
 def test_each_selected_server_is_checked_and_another_protocol_exits_one(monkeypatch, capsys, config, servers_dir):
     v05 = make_server(servers_dir, "v05")
-    _serving(monkeypatch, {"http://v11.invalid": PROTOCOL, "http://v05.invalid": 1})
+    _serving(monkeypatch, {"http://v2.invalid": PROTOCOL, "http://v05.invalid": 1})
 
     assert version_mode.run(replace(config, targets=(config.default, v05))) == 1
 
@@ -67,17 +67,17 @@ def test_each_selected_server_is_checked_and_another_protocol_exits_one(monkeypa
 
 
 def test_cv_version_checks_every_server_cv_toml_lists(tmp_path, monkeypatch, capsys):
-    for name in ("v11", "v05", "v20"):
+    for name in ("v2", "v05", "v20"):
         make_server(tmp_path, name)
-    write_cv_toml(tmp_path, ["v11", "v05", "v20"], default="v11")
+    write_cv_toml(tmp_path, ["v2", "v05", "v20"], default="v2")
     monkeypatch.delenv("ATS_CONFIG", raising=False)
-    _serving(monkeypatch, {"http://v11.invalid": PROTOCOL, "http://v05.invalid": 1, "http://v20.invalid": PROTOCOL})
+    _serving(monkeypatch, {"http://v2.invalid": PROTOCOL, "http://v05.invalid": 1, "http://v20.invalid": PROTOCOL})
 
     assert cli.main(["version", "--data-dir", str(tmp_path)]) == 1
 
     out = capsys.readouterr().out.splitlines()
     assert out[0] == f"version {__version__}"
-    assert [line.split(":")[0] for line in out[1:]] == ["server v11", "server v05", "server v20"]
+    assert [line.split(":")[0] for line in out[1:]] == ["server v2", "server v05", "server v20"]
 
 
 def test_an_unreachable_server_is_not_a_failure(monkeypatch, capsys, config):
@@ -91,7 +91,7 @@ def test_an_unreachable_server_is_not_a_failure(monkeypatch, capsys, config):
 
     out = capsys.readouterr().out.splitlines()
     assert out[0] == f"version {__version__}"
-    assert out[1].startswith("server v11: not checked")
+    assert out[1].startswith("server v2: not checked")
 
 
 def test_a_broken_cv_toml_does_not_stop_the_answer(tmp_path, capsys):
@@ -104,9 +104,9 @@ def test_a_broken_cv_toml_does_not_stop_the_answer(tmp_path, capsys):
 
 
 def test_an_unlisted_default_does_not_stop_the_answer_either(tmp_path, monkeypatch, capsys):
-    make_server(tmp_path, "v11")
+    make_server(tmp_path, "v2")
     make_server(tmp_path, "v05")
-    write_cv_toml(tmp_path, ["v11", "v05"], default="v20")
+    write_cv_toml(tmp_path, ["v2", "v05"], default="v20")
     monkeypatch.delenv("ATS_CONFIG", raising=False)
 
     assert cli.main(["version", "--data-dir", str(tmp_path)]) == 0

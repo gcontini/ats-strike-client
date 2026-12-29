@@ -17,7 +17,7 @@ LaTeX install (for the client).
 1. **Download** the binary for your platform and put it in your data folder —
    `~/cv/`, `C:\cv\`. On Linux: `chmod +x cv`.
 
-2. **Make a server folder** next to it — `v11/`, say — and put your files in
+2. **Make a server folder** next to it — `v2/`, say — and put your files in
    it. Everything in it is sent to that server, and nothing from anywhere
    else:
 
@@ -27,16 +27,15 @@ LaTeX install (for the client).
    | `candidate_data.json` | Name, email, phone, LinkedIn, languages, location, education. Merged into the CV and printed as-is; its `name` names your PDFs. **Required.** |
    | `candidate_preferences.md` | What you want from a job, in prose. Scored against each posting. **Required** for analysis. |
    | `resume.tex.jinja` | Your own LaTeX template. Optional — the server's is used otherwise. |
-   | `sys_prompt_jd_evaluation.txt`, `sys_prompt_profile_scoring.txt`, `sys_prompt_format_selection.txt`, `sys_prompt_cv_body.txt`, `sys_prompt_cv_duties.txt`, `sys_prompt_validation_body.txt`, `sys_prompt_validation_duties.txt`, `sys_prompt_highlight.txt`, `sys_prompt_letter.txt`, `sys_prompt_analysis.txt` | Your own prompts. Optional, same. |
-   | `cv_body_schema.json`, `cv_duties_schema.json` | Your own JSON schemas for the CV body and for an experience, which the writer is shown. Optional, same. |
+   | `sys_prompt_<name>.txt` | Your own prompt instead of the server's: `analysis`, `letter`, or one of the pipeline's. Optional, same. |
 
    Every `.png`, `.jpg` and `.jpeg` at the top of the folder is an image under
    its own file name — the name your template includes it under, so
    `\includegraphics{photo.jpg}` is satisfied by a `photo.jpg` there.
    `candidate_signature.png` is just one such image: the stock template
    includes it, and a blank one is used if you have none. The server keeps its
-   own `cache/` in the folder: leave it alone. (These are the v1 pipeline's
-   files; `v2` reads its own prompt set.)
+   own `cache/` in the folder, built from your profile: delete it after you
+   change the profile.
 
    Start from the fictional set in [`examples/candidate/`](../examples/candidate)
    — copy them into your server folder and edit.
@@ -48,17 +47,15 @@ LaTeX install (for the client).
    cover_letter = "no"             # no | yes
    # verbose    = true             # same as -v on every run
 
-   [servers.v11]
-   folder  = "v11"                 # the folder above, relative to cv.toml
+   [servers.v2]
+   folder  = "v2"                  # the folder above, relative to cv.toml
    url     = "https://ats-strike.example.run.app/v3"
-   pipeline = "v1"                 # which of the server's pipelines writes the CV
+   pipeline = "v2"                 # which of the server's pipelines writes the CV
    token   = "the-bearer-token"    # only if the server requires one
 
    # Optional, sent to the server as is: what it means is the server's.
-   # [servers.v11.settings]
-   # pages = 2
-   # [servers.v11.settings.extra_body.cv]  # a model role's settings instead
-   # temperature = 0.4                     # of all the server's (v1)
+   # [servers.v2.settings.extra_body.analysis]  # a model role's settings instead
+   # temperature = 0.4                          # of all the server's
    ```
 
 4. **Check it works:**
@@ -68,10 +65,10 @@ LaTeX install (for the client).
    cv submit-raw ../examples/posting.txt
    ```
 
-A second pipeline — or another server — is a second section, `[servers.v2]`,
-with its own `pipeline`, `url` and `folder` (and `default_server = "v11"` says
-which analyses postings); `--server_ver v11 --server_ver v2` then writes one CV
-with each. The section name is the
+Another server is a second section, `[servers.other]`, with its own `url`,
+`folder` and `pipeline` (and `default_server = "v2"` says which analyses
+postings); `--server_ver v2 --server_ver other` then writes one CV with each.
+The section name is the
 `--server_ver` name and the suffix of that server's PDFs. The full rules are in
 [`doc/client.md`](../doc/client.md#configuration).
 
@@ -173,7 +170,7 @@ it pipes straight into `jq`. The default server makes it, or the one
 ### `render` — compile an edited CV
 
 ```bash
-cv render ~/applications/CV/26-01-15/Acme_Head_of_IT/v11/cv.json
+cv render ~/applications/CV/26-01-15/Acme_Head_of_IT/v2/cv.json
 cv render ~/applications/CV/26-01-15/Acme_Head_of_IT/v2/cv.tex --server_ver v2
 ```
 
@@ -240,20 +237,20 @@ and `cv submit -v posting.txt` do the same thing.
 │   └── 26-01-15/
 │       └── Acme_Corp_Head_of_IT/
 │           ├── cv_jordan_rivera_head_of_it.pdf       the default server's CV
-│           ├── cv_jordan_rivera_head_of_it_v2.pdf    another section's, its name at the end
+│           ├── cv_jordan_rivera_head_of_it_other.pdf another section's, its name at the end
 │           ├── analysis.json            match score, salary, skills, gaps
 │           ├── job_description.txt      the posting
 │           ├── cover_letter.txt         with --cover-letter
 │           ├── log.log                  every step, and each server's own lines
-│           ├── v11/                     cv.json (the content), cv.tex, steps/*.json,
+│           ├── v2/                      cv.json (the content), cv.tex, steps/*.json,
 │           │                            the images cv.tex includes
-│           └── v2/                      the same, from v2
+│           └── other/                   the same, from a second server
 ├── discarded/26-01-15/…                 postings you or the analysis said no to
 ├── error/26-01-15/…                     rejected or failed, with a .log beside it
 └── applications.xlsx                    one row per delivered CV
 ```
 
-To revise a CV: edit `v11/cv.json` and run `cv render` on it.
+To revise a CV: edit `v2/cv.json` and run `cv render` on it.
 That costs one LaTeX compile and no model calls. Editing the `.tex` and
 rendering that works too, if you would rather work in LaTeX.
 
@@ -264,12 +261,12 @@ columns in your copy and the rows follow.
 the job, indented under them with the server's name:
 
 ```
-2026-01-15T09:30:12 ✍ v11: writing the CV (this takes minutes)...
-2026-01-15T09:30:12    jd_evaluation
-  v11 2026-01-15T09:30:33+00:00 INFO    [cv.jd_evaluation]   ⏱ [jd_evaluation] deepseek-flash 21.2s | input=1847, thinking=7256, output=832, …
-2026-01-15T09:30:33    profile_scoring
+2026-01-15T09:30:12 ✍ v2: writing the CV (this takes minutes)...
+2026-01-15T09:30:12    Job reading
+  v2 2026-01-15T09:30:33+00:00 INFO    [Job reading]   ⏱ [allocate] qwen3.8-flash 21.2s | input=1847, thinking=7256, output=832, …
+2026-01-15T09:30:33    Content choice
 …
-  v11 2026-01-15T09:35:24+00:00 INFO    [run] Σ 21 model call(s), 961.4s | input=64148, thinking=161200, output=14091
+  v2 2026-01-15T09:33:04+00:00 INFO    [run] Σ 7 model call(s), 171.4s | input=64148, thinking=31200, output=14091
 ```
 
 One `⏱` line per model call is what it cost; the `Σ` line is the whole run,
@@ -285,7 +282,7 @@ failed attempts included.
 | `401` / `a valid bearer token is required` | The server wants a token: set `token` in its `cv.toml` section. |
 | `speaks protocol 2, this client speaks protocol 3` | That server is older (or newer) than this client: update one of them. |
 | `file 'candidate_profile.json' is required` | Put it in that server's folder. |
-| `no default_server is set in cv.toml` | With more than one server configured, set `default_server = "v11"` (a section name) in `cv.toml`. |
+| `no default_server is set in cv.toml` | With more than one server configured, set `default_server = "v2"` (a section name) in `cv.toml`. |
 | `no clipboard here: neither DISPLAY nor WAYLAND_DISPLAY…` | Install `xclip` or `wl-clipboard`, or use `watch` instead — it needs no clipboard. |
 | `429` / `all job slots are busy` | The server is at capacity. Try again shortly. |
 | `✗ not a job description (412 chars, nothing kept)` | What you copied is a fragment, not a posting. Nothing was written or sent anywhere. |

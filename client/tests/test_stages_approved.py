@@ -16,7 +16,7 @@ from cv_client.tracking import build_tracker
 from cv_client.workspace import Artifacts, day
 
 from conftest import (
-    KEY_POINTS,
+    ALLOCATION,
     LOG_LINE,
     NAME,
     PDF,
@@ -41,7 +41,7 @@ def build(config, apis, workspace, console, *, track=True, tracker=None):
 
 @pytest.fixture
 def approved(config, api, workspace, console):
-    return build(config, {"v11": api}, workspace, console)
+    return build(config, {"v2": api}, workspace, console)
 
 
 def approve_one(workspace, **files):
@@ -68,19 +68,19 @@ def test_a_cv_is_delivered_with_everything_needed_to_render_it_again(approved, w
         f"{STEM}.pdf",
         "job_description.txt",
         "log.log",
-        "v11",
+        "v2",
     ]
-    assert sorted(p.relative_to(done / "v11").as_posix() for p in (done / "v11").rglob("*") if p.is_file()) == [
+    assert sorted(p.relative_to(done / "v2").as_posix() for p in (done / "v2").rglob("*") if p.is_file()) == [
         "candidate_signature.png",
         "cv.json",
         "cv.tex",
-        "steps/key_points.json",
+        "steps/allocation.json",
     ]
     assert (done / f"{STEM}.pdf").read_bytes() == PDF
-    assert (done / "v11" / "cv.tex").read_text() == TEX
+    assert (done / "v2" / "cv.tex").read_text() == TEX
     assert not folder.exists()
     assert api.calls == ["create_cv", "events", "acknowledge"]
-    assert "v11: writing the CV" in (done / "log.log").read_text()
+    assert "v2: writing the CV" in (done / "log.log").read_text()
 
 
 def test_a_generated_cv_gets_a_spreadsheet_row_pointing_at_its_pdf(approved, workspace):
@@ -89,12 +89,12 @@ def test_a_generated_cv_gets_a_spreadsheet_row_pointing_at_its_pdf(approved, wor
     recorded = row(workspace)
     assert (recorded["company_name"], recorded["job_title"]) == ("Acme Corp", "Head of IT")
     assert recorded["cv_path"] == str(delivered(workspace) / f"{STEM}.pdf")
-    assert recorded["generator"] == "v11|9.9.9"
+    assert recorded["generator"] == "v2|9.9.9"
 
 
 def test_a_folder_that_already_held_its_cv_gets_no_new_row(approved, workspace):
     """A re-render, not a new application."""
-    approved.handle(approve_one(workspace, **{f"{STEM}.pdf": "old", "v11/cv.json": "{}"}))
+    approved.handle(approve_one(workspace, **{f"{STEM}.pdf": "old", "v2/cv.json": "{}"}))
     assert delivered(workspace).is_dir()
     assert not (workspace.root / "applications.xlsx").exists()
 
@@ -108,7 +108,7 @@ def test_a_folder_that_already_held_its_cv_gets_no_new_row(approved, workspace):
     ],
 )
 def test_cover_letter_modes_decide_what_runs(api, config, workspace, console, mode, cv, expected, letter):
-    approved = build(replace(config, cover_letter=mode, generate_cv=cv), {"v11": api}, workspace, console)
+    approved = build(replace(config, cover_letter=mode, generate_cv=cv), {"v2": api}, workspace, console)
     approved.handle(approve_one(workspace))
 
     done = delivered(workspace)
@@ -123,22 +123,22 @@ def test_cover_letter_modes_decide_what_runs(api, config, workspace, console, mo
 
 
 def test_the_letter_is_sent_the_job_with_its_analysis_and_its_log_kept(api, config, workspace, console):
-    approved = build(replace(config, cover_letter="yes", generate_cv="no"), {"v11": api}, workspace, console)
+    approved = build(replace(config, cover_letter="yes", generate_cv="no"), {"v2": api}, workspace, console)
     approved.handle(approve_one(workspace))
 
     assert sorted(api.seen_job) == ["analysis.json", "job_description.txt"]
     assert (delivered(workspace) / "cover_letter.txt").read_text() == "Dear hiring manager."
-    assert "  v11 2026-01-15T09:00:05 INFO    [run] Σ" in (delivered(workspace) / "log.log").read_text()
+    assert "  v2 2026-01-15T09:00:05 INFO    [run] Σ" in (delivered(workspace) / "log.log").read_text()
 
 
 def test_only_the_default_writes_the_letter(config, servers_dir, workspace, console):
     v05 = make_server(servers_dir, "v05")
-    apis = {"v11": FakeApi(), "v05": FakeApi()}
+    apis = {"v2": FakeApi(), "v05": FakeApi()}
     approved = build(replace(config, targets=(v05,), cover_letter="yes"), apis, workspace, console)
     approved.handle(approve_one(workspace))
 
     assert apis["v05"].calls == ["create_cv", "events", "acknowledge"]
-    assert apis["v11"].calls == ["letter"], "not a target: the letter only"
+    assert apis["v2"].calls == ["letter"], "not a target: the letter only"
     done = delivered(workspace)
     assert [p.name for p in done.glob("*.pdf")] == [f"{STEM}_v05.pdf"]
     assert (done / "cover_letter.txt").is_file()
@@ -146,19 +146,19 @@ def test_only_the_default_writes_the_letter(config, servers_dir, workspace, cons
 
 def test_two_servers_write_one_after_the_other_into_one_folder(config, servers_dir, workspace, console, server):
     v05 = make_server(servers_dir, "v05")
-    apis = {"v11": FakeApi(), "v05": FakeApi()}
+    apis = {"v2": FakeApi(), "v05": FakeApi()}
     approved = build(replace(config, targets=(server, v05)), apis, workspace, console)
     approved.handle(approve_one(workspace))
 
     done = delivered(workspace)
     assert sorted(p.name for p in done.glob("*.pdf")) == [f"{STEM}.pdf", f"{STEM}_v05.pdf"]
-    assert (done / "v11" / "cv.json").is_file() and (done / "v05" / "cv.json").is_file()
+    assert (done / "v2" / "cv.json").is_file() and (done / "v05" / "cv.json").is_file()
     assert row(workspace)["cv_path"].endswith(f"{STEM}.pdf"), "the default server's PDF"
 
 
 def test_one_server_failing_still_delivers_the_other_s_cv(config, servers_dir, workspace, console, server):
     v05 = make_server(servers_dir, "v05")
-    apis = {"v11": FakeApi(), "v05": FakeApi(fail_on="create_cv")}
+    apis = {"v2": FakeApi(), "v05": FakeApi(fail_on="create_cv")}
     approved = build(replace(config, targets=(server, v05)), apis, workspace, console)
     approved.handle(approve_one(workspace))
 
@@ -169,13 +169,13 @@ def test_one_server_failing_still_delivers_the_other_s_cv(config, servers_dir, w
 
 
 def test_the_server_s_settings_and_folder_are_what_is_sent(api, config, workspace, console, server):
-    settings = {"pages": 1, "extra_body": {"cv": {"temperature": 0.7}}}
-    (server.folder / "sys_prompt_cv_body.txt").write_text("MY PROMPT")
+    settings = {"extra_body": {"analysis": {"temperature": 0.7}}}
+    (server.folder / "sys_prompt_allocate.txt").write_text("MY PROMPT")
     config = replace(config, targets=(replace(server, settings=settings),))
-    build(config, {"v11": api}, workspace, console).handle(approve_one(workspace))
+    build(config, {"v2": api}, workspace, console).handle(approve_one(workspace))
 
     assert api.seen_settings == settings
-    assert api.seen_pack["sys_prompt_cv_body.txt"] == b"MY PROMPT"
+    assert api.seen_pack["sys_prompt_allocate.txt"] == b"MY PROMPT"
     assert "candidate_signature.png" in api.seen_pack
     assert json.loads(api.seen_pack["candidate_data.json"])["name"] == NAME
 
@@ -183,16 +183,16 @@ def test_the_server_s_settings_and_folder_are_what_is_sent(api, config, workspac
 def test_each_steps_result_is_kept_under_the_server_s_steps(approved, workspace):
     approved.handle(approve_one(workspace))
 
-    steps = delivered(workspace) / "v11" / "steps"
-    assert [p.name for p in steps.iterdir()] == ["key_points.json"]
-    assert json.loads((steps / "key_points.json").read_text()) == KEY_POINTS
+    steps = delivered(workspace) / "v2" / "steps"
+    assert [p.name for p in steps.iterdir()] == ["allocation.json"]
+    assert json.loads((steps / "allocation.json").read_text()) == ALLOCATION
 
 
 def test_the_stored_document_is_kept_exactly_as_it_arrived(approved, workspace):
     """One flat object, not read here at all: a server that learns to write
     one more field must not mean a client to upgrade first."""
     approved.handle(approve_one(workspace))
-    assert json.loads((delivered(workspace) / "v11" / "cv.json").read_text()) == document()
+    assert json.loads((delivered(workspace) / "v2" / "cv.json").read_text()) == document()
 
 
 def test_a_failed_job_is_kept_under_error_with_what_the_server_said(approved, workspace, api):
@@ -211,7 +211,7 @@ def test_a_failed_job_is_kept_under_error_with_what_the_server_said(approved, wo
     ]
     log = (failed / "log.log").read_text()
     assert "model_output [cv.cv]: cv: no usable reply in 3 attempts" in log
-    assert f"  v11 {LOG_LINE}" in log, "the server's own lines"
+    assert f"  v2 {LOG_LINE}" in log, "the server's own lines"
     assert "Σ 1 model call(s)" in log, "what the failed attempts cost"
     assert api.calls[-1] == "acknowledge", "dealt with: the server may drop it"
     assert approved.failures == 1
@@ -239,7 +239,7 @@ def test_a_broken_spreadsheet_costs_a_warning_and_not_the_cv(config, api, worksp
         def record(self, job_dir, analysis, cv=None, generator=""):
             raise RuntimeError("applications.xlsx has no date column")
 
-    approved = build(config, {"v11": api}, workspace, console, tracker=Broken())
+    approved = build(config, {"v2": api}, workspace, console, tracker=Broken())
     approved.handle(approve_one(workspace))
 
     log = (delivered(workspace) / "log.log").read_text()
@@ -251,8 +251,8 @@ def test_a_broken_spreadsheet_costs_a_warning_and_not_the_cv(config, api, worksp
 def test_every_line_the_server_logged_is_in_the_job_log(approved, workspace):
     approved.handle(approve_one(workspace))
     log = (delivered(workspace) / "log.log").read_text()
-    assert f"  v11 {LOG_LINE}" in log
-    assert "  v11 2026-01-15T09:00:05 INFO    [run] Σ 1 model call(s), 1.2s" in log
+    assert f"  v2 {LOG_LINE}" in log
+    assert "  v2 2026-01-15T09:00:05 INFO    [run] Σ 1 model call(s), 1.2s" in log
 
 
 def test_each_status_is_reported_and_log_lines_are_not_shown(approved, workspace, capsys):
@@ -261,26 +261,26 @@ def test_each_status_is_reported_and_log_lines_are_not_shown(approved, workspace
     approved.handle(approve_one(workspace))
 
     out = capsys.readouterr().out
-    assert "   jd_evaluation" in out and "   profile_scoring" in out
+    assert "   Job reading" in out and "   Content choice" in out
     assert "tokens used=30" not in out, "that is what --verbose is for"
     assert LOG_LINE not in out
 
 
 def test_verbose_shows_the_details_and_the_server_s_lines(api, config, workspace, capsys):
     api.session = [
-        ("status", Status(status="profile_scoring", detail="12 key points, tokens used=99")),
+        ("status", Status(status="Content choice", detail="Job reading: 12 requirements, tokens used=99")),
         *api.session[2:],
     ]
-    approved = build(replace(config, verbose=True), {"v11": api}, workspace, Console(verbose=True))
+    approved = build(replace(config, verbose=True), {"v2": api}, workspace, Console(verbose=True))
     approved.handle(approve_one(workspace))
 
     out = capsys.readouterr().out
     assert "tokens used=99" in out and "done, 1 model call, 1 page(s)" in out
-    assert f"v11 {LOG_LINE}" in out
+    assert f"v2 {LOG_LINE}" in out
 
 
 def test_tracking_can_be_turned_off(api, config, workspace, console):
-    build(config, {"v11": api}, workspace, console, track=False).handle(approve_one(workspace))
+    build(config, {"v2": api}, workspace, console, track=False).handle(approve_one(workspace))
     assert not (workspace.root / "applications.xlsx").exists()
 
 

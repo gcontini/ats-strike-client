@@ -48,11 +48,11 @@ servers:
 examples:
   cv watch --out ~/applications
   cv clipboard --cover-letter yes
-  cv watch --yes --auto-exit --server_ver v11 --server_ver v2
+  cv watch --yes --auto-exit --server_ver v2 --server_ver other
   cv submit posting.txt
   cv submit-raw posting.txt -o cv.pdf -o cv.json
   cv analysis --in posting.txt
-  cv render ~/applications/CV/26-01-15/Acme_Head_of_IT/v11/cv.json
+  cv render ~/applications/CV/26-01-15/Acme_Head_of_IT/v2/cv.json
   cv reset
 
 a CV is a session on the server, kept until its files are saved: running the

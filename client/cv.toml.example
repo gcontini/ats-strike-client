@@ -5,7 +5,7 @@
 
 # The server that analyses every posting and writes the cover letter: one of
 # the [servers.<name>] sections below. Optional while only one is configured.
-# default_server = "v11"
+# default_server = "v2"
 
 # Write a cover letter too: "no" | "yes". The default server writes it.
 cover_letter = "no"
@@ -15,35 +15,29 @@ verbose = false
 
 # One section per server. Its name is the name --server_ver takes and the
 # suffix its PDFs get.
-[servers.v11]
+[servers.v2]
 
 # The folder that holds every file this server is sent, relative to this
 # file, sub-folders included:
 #   candidate_profile.json  candidate_data.json  candidate_preferences.md
-#   candidate_signature.png  and any sys_prompt_*.txt, *_schema.json,
-#   resume.tex.jinja or image you want used instead of the server's own.
+#   candidate_signature.png  and any sys_prompt_*.txt, resume.tex.jinja or
+#   image you want used instead of the server's own.
 #   cache/ is the server's: it fills it itself.
 # Two sections may share a folder.
-folder = "v11"
+folder = "v2"
 
 # Where the server is: its URL, then /v3.
 url = "http://localhost:8080/v3"
 
-# The pipeline of that server that writes this section's CVs: "v1" or "v2".
-# A second section with the same url and another pipeline writes a second CV.
-pipeline = "v1"
+# The pipeline of that server that writes this section's CVs.
+pipeline = "v2"
 
 # Only if the server requires one (it answers 401 without it).
 # token = "..."
 
 # Sent with every request as it is: what it means is the server's business.
-# These are the v1 pipeline's.
-# [servers.v11.settings]
-# pages = 2                     # page limit the CV must fit (default 2)
-#
-# A model role's request settings instead of the server's: replaces ALL of
-# that role's settings in the server's models.toml for the request. Roles:
-# jd_evaluation, profile_scoring, format_selection, cv, duties, validation,
-# highlight (the CV), analysis and letter.
-# [servers.v11.settings.extra_body.cv]
+# The server reads one thing, for the analysis and letter calls: a model role's
+# request settings instead of the server's. It replaces ALL of that role's
+# settings in the server's models.toml for the request. Roles: analysis, letter.
+# [servers.v2.settings.extra_body.analysis]
 # temperature = 0.4

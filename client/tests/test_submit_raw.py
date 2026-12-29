@@ -26,7 +26,7 @@ def here(tmp_path, monkeypatch):
 
 @pytest.fixture
 def apis(api, monkeypatch):
-    by_url = {"http://v11.invalid": api, "http://v05.invalid": FakeApi()}
+    by_url = {"http://v2.invalid": api, "http://v05.invalid": FakeApi()}
     monkeypatch.setattr("cv_client.modes.HttpApi", lambda url, **kw: by_url[url])
     return by_url
 
@@ -82,7 +82,7 @@ def test_log_lines_show_with_verbose_only(here, config, apis, capsys):
     submit_raw.run(config, here, [])
     assert "Σ 1 model call(s)" not in capsys.readouterr().out
     submit_raw.run(replace(config, verbose=True), here, [])
-    assert "  v11 2026-01-15T09:00:05 INFO    [run] Σ 1 model call(s)" in (capsys.readouterr().out)
+    assert "  v2 2026-01-15T09:00:05 INFO    [run] Σ 1 model call(s)" in (capsys.readouterr().out)
 
 
 def test_a_missing_posting_stops_before_the_server(config, api, apis, tmp_path):
@@ -102,7 +102,7 @@ def test_what_the_server_keeps_in_cache_lands_in_the_server_folder_even_when_the
     """A server that builds its cache over several jobs (2.0's store) continues on the next run."""
     from cv_contracts import Failure, Status, StoreItem
 
-    apis["http://v11.invalid"].session = [
+    apis["http://v2.invalid"].session = [
         ("status", Status(status="started")),
         ("store", StoreItem.from_content("CACHE", "step", "items.json", '{"items": []}')),
         ("store", StoreItem.from_content("CACHE", "step", "../escape.json", "{}")),

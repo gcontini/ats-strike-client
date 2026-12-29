@@ -17,25 +17,25 @@ def home(tmp_path, monkeypatch):
     return tmp_path
 
 
-def two_servers(home, *, default="v11", extra=""):
-    make_server(home, "v11")
+def two_servers(home, *, default="v2", extra=""):
+    make_server(home, "v2")
     make_server(home, "v05")
-    write_cv_toml(home, ["v11", "v05"], default=default, extra=extra)
+    write_cv_toml(home, ["v2", "v05"], default=default, extra=extra)
 
 
 def test_without_a_flag_only_the_default_writes(home):
     two_servers(home)
     config = load_config()
-    assert [s.name for s in config.targets] == ["v11"]
-    assert config.default.name == "v11"
+    assert [s.name for s in config.targets] == ["v2"]
+    assert config.default.name == "v2"
 
 
 def test_named_servers_write_and_the_default_is_still_there(home):
     two_servers(home)
     config = load_config(selected=["v05"], default_needed=True)
     assert [s.name for s in config.targets] == ["v05"]
-    assert config.default.name == "v11"
-    assert [s.name for s in config.servers()] == ["v05", "v11"]
+    assert config.default.name == "v2"
+    assert [s.name for s in config.servers()] == ["v05", "v2"]
 
 
 def test_a_default_server_that_is_not_listed_stops_the_client(home):
@@ -45,11 +45,11 @@ def test_a_default_server_that_is_not_listed_stops_the_client(home):
 
 
 def test_the_only_server_is_the_default_without_saying_so(home):
-    make_server(home, "v11")
-    write_cv_toml(home, ["v11"])
+    make_server(home, "v2")
+    write_cv_toml(home, ["v2"])
     config = load_config()
-    assert [s.name for s in config.targets] == ["v11"]
-    assert config.default.name == "v11" and config.default.default
+    assert [s.name for s in config.targets] == ["v2"]
+    assert config.default.name == "v2" and config.default.default
 
 
 def test_an_unlisted_server_ver_stops_the_client(home):
@@ -59,40 +59,40 @@ def test_an_unlisted_server_ver_stops_the_client(home):
 
 
 def test_a_folder_that_is_missing_stops_the_client(home):
-    make_server(home, "v11")
-    write_cv_toml(home, ["v11", "v05"], default="v11")
+    make_server(home, "v2")
+    write_cv_toml(home, ["v2", "v05"], default="v2")
     with pytest.raises(ConfigError, match=r"\[servers.v05\]: folder .* does not exist"):
         load_config()
 
 
 @pytest.mark.parametrize("key", ["folder", "url", "pipeline"])
 def test_a_section_without_a_folder_a_url_or_a_pipeline_stops_the_client(home, key):
-    make_server(home, "v11")
-    section = {"folder": 'folder = "v11"', "url": 'url = "http://v11.invalid"', "pipeline": 'pipeline = "v1"'}
+    make_server(home, "v2")
+    section = {"folder": 'folder = "v2"', "url": 'url = "http://v2.invalid"', "pipeline": 'pipeline = "v2"'}
     del section[key]
-    (home / "cv.toml").write_text("[servers.v11]\n" + "\n".join(section.values()) + "\n")
-    with pytest.raises(ConfigError, match=rf"\[servers.v11\] has no {key}"):
+    (home / "cv.toml").write_text("[servers.v2]\n" + "\n".join(section.values()) + "\n")
+    with pytest.raises(ConfigError, match=rf"\[servers.v2\] has no {key}"):
         load_config()
 
 
 def test_the_old_list_of_folders_is_refused(home):
-    make_server(home, "v11")
-    (home / "cv.toml").write_text('servers = ["v11"]\n')
+    make_server(home, "v2")
+    (home / "cv.toml").write_text('servers = ["v2"]\n')
     with pytest.raises(ConfigError, match=r"one \[servers.<name>\] section per server"):
         load_config()
 
 
 def test_two_servers_may_share_a_folder_and_are_named_after_their_section(home):
-    make_server(home, "v11")
+    make_server(home, "v2")
     (home / "cv.toml").write_text(
         'default_server = "new"\n'
-        '[servers.new]\nfolder = "v11"\nurl = "http://new.invalid"\npipeline = "v2"\n'
-        '[servers.v05]\nfolder = "v11"\nurl = "http://old.invalid"\npipeline = "v1"\n'
+        '[servers.new]\nfolder = "v2"\nurl = "http://new.invalid"\npipeline = "v3"\n'
+        '[servers.v05]\nfolder = "v2"\nurl = "http://old.invalid"\npipeline = "v2"\n'
     )
     config = load_config(selected=["v05"], default_needed=True)
     assert [(s.name, s.url, s.pipeline, s.folder) for s in config.servers()] == [
-        ("v05", "http://old.invalid", "v1", home / "v11"),
-        ("new", "http://new.invalid", "v2", home / "v11"),
+        ("v05", "http://old.invalid", "v2", home / "v2"),
+        ("new", "http://new.invalid", "v3", home / "v2"),
     ]
 
 
@@ -118,35 +118,35 @@ def test_no_cv_toml_says_so(home):
 
 def test_server_folders_are_relative_to_cv_toml(home, monkeypatch):
     data = home / "data"
-    make_server(data, "v11")
-    write_cv_toml(data, ["v11"])
+    make_server(data, "v2")
+    write_cv_toml(data, ["v2"])
     monkeypatch.chdir(home)
 
-    assert load_config(data_dir=data).default.folder == data / "v11"
-    assert load_config(config_file=data / "cv.toml").default.folder == data / "v11"
+    assert load_config(data_dir=data).default.folder == data / "v2"
+    assert load_config(config_file=data / "cv.toml").default.folder == data / "v2"
 
 
 def test_ats_config_names_the_file(home, monkeypatch):
     data = home / "data"
-    make_server(data, "v11")
-    write_cv_toml(data, ["v11"])
+    make_server(data, "v2")
+    write_cv_toml(data, ["v2"])
     monkeypatch.setenv("ATS_CONFIG", str(data / "cv.toml"))
     assert load_config().config_path == data / "cv.toml"
 
 
 def test_a_server_section_is_read_whole(home):
-    make_server(home, "v11")
+    make_server(home, "v2")
     (home / "cv.toml").write_text(
-        '[servers.v11]\nfolder = "v11"\n'
+        '[servers.v2]\nfolder = "v2"\n'
         'url = "https://cv.example"\npipeline = "v2"\ntoken = "abc"\n'
-        "[servers.v11.settings]\npages = 2\n"
-        "[servers.v11.settings.extra_body.cv]\ntemperature = 0.4\n"
+        ""
+        "[servers.v2.settings.extra_body.analysis]\ntemperature = 0.4\n"
     )
 
     server = load_config().default
 
-    assert (server.name, server.url, server.pipeline, server.token) == ("v11", "https://cv.example", "v2", "abc")
-    assert server.settings == {"pages": 2, "extra_body": {"cv": {"temperature": 0.4}}}
+    assert (server.name, server.url, server.pipeline, server.token) == ("v2", "https://cv.example", "v2", "abc")
+    assert server.settings == {"extra_body": {"analysis": {"temperature": 0.4}}}
 
 
 def test_the_command_line_beats_the_file(home):
@@ -164,12 +164,12 @@ def test_a_bad_cover_letter_mode_is_refused(home):
 @pytest.mark.parametrize(
     "letter, cv, selected, lanes",
     [
-        ("no", "yes", [], ["v11"]),
+        ("no", "yes", [], ["v2"]),
         ("no", "yes", ["v05"], ["v05"]),
-        ("yes", "yes", ["v05"], ["v05", "v11"]),
-        ("yes", "no", ["v05"], ["v11"]),
+        ("yes", "yes", ["v05"], ["v05", "v2"]),
+        ("yes", "no", ["v05"], ["v2"]),
         ("no", "no", ["v05"], []),
-        ("yes", "yes", ["v11", "v05"], ["v11", "v05"]),
+        ("yes", "yes", ["v2", "v05"], ["v2", "v05"]),
     ],
 )
 def test_lanes_are_the_targets_and_the_default_when_it_writes_the_letter(home, letter, cv, selected, lanes):
@@ -184,7 +184,7 @@ def test_server_ver_help_lists_the_configured_servers(home, capsys):
     two_servers(home)
     with pytest.raises(SystemExit):
         cli.main(["watch", "--help"])
-    assert "Available: v11 (default), v05." in " ".join(capsys.readouterr().out.split())
+    assert "Available: v2 (default), v05." in " ".join(capsys.readouterr().out.split())
 
 
 def test_server_ver_help_says_when_there_are_none(home, capsys):

@@ -25,29 +25,29 @@ def follow(api, server, job=JOB, **kw):
 def test_a_posting_is_its_own_session():
     """The same text, the same session; another text, another one. A hex
     SHA-256 is 64 characters, exactly what the server takes as an id."""
-    assert session_id(JOB["job_description.txt"], "v1") == session_id(JD_TEXT.encode(), "v1")
-    assert session_id(JOB["job_description.txt"], "v1") != session_id(JOB["job_description.txt"] + b" ", "v1")
-    assert len(session_id(JOB["job_description.txt"], "v1")) == 64
+    assert session_id(JOB["job_description.txt"], "v2") == session_id(JD_TEXT.encode(), "v2")
+    assert session_id(JOB["job_description.txt"], "v2") != session_id(JOB["job_description.txt"] + b" ", "v2")
+    assert len(session_id(JOB["job_description.txt"], "v2")) == 64
 
 
 def test_a_posting_is_a_session_per_pipeline(api, server):
-    """The server finds a session by its id alone: with one id for both, a v1 run that
-    was interrupted would be replayed as v2's CV."""
+    """The server finds a session by its id alone: with one id for both, a v2 run that
+    was interrupted would be replayed as v3's CV."""
     seen = []
-    for pipeline in ("v1", "v2"):
+    for pipeline in ("v2", "v3"):
         follow(api, replace(server, pipeline=pipeline))
         assert api.seen_pipeline == pipeline
         seen.append(api.seen_request_id)
-    assert seen == [session_id(JOB["job_description.txt"], p) for p in ("v1", "v2")]
+    assert seen == [session_id(JOB["job_description.txt"], p) for p in ("v2", "v3")]
     assert len(set(seen)) == 2 and {len(i) for i in seen} == {64}
 
 
 def test_the_pack_the_job_and_the_settings_are_sent_under_the_session_id(api, server):
-    server = replace(server, settings={"pages": 2})
+    server = replace(server, settings={"extra_body": {}})
     follow(api, server)
     assert api.seen_request_id == session_id(JOB["job_description.txt"], server.pipeline)
     assert api.seen_job == JOB
-    assert api.seen_settings == {"pages": 2}
+    assert api.seen_settings == {"extra_body": {}}
     assert "candidate_profile.json" in api.seen_pack
 
 
@@ -55,7 +55,7 @@ def test_every_thing_to_store_is_handed_over_in_order_then_the_session_acknowled
     _, stored = follow(api, server)
     assert [(i.type, i.name) for i in stored] == [
         ("log", ""),
-        ("step", "steps/key_points.json"),
+        ("step", "steps/allocation.json"),
         ("step", "cv.json"),
         ("step", "cv.tex"),
         ("cv", "cv.pdf"),
@@ -91,10 +91,10 @@ def test_a_failed_job_is_acknowledged_then_raised_with_its_cause(api, server):
 
 def test_each_status_is_said_and_its_detail_only_when_verbose(api, server):
     said, _ = follow(api, server)
-    assert said == ["   started", "   jd_evaluation", "   profile_scoring"]
+    assert said == ["   started", "   Job reading", "   Content choice"]
 
     said, _ = follow(api, server, verbose=True)
-    assert "1 key points, tokens used=30" in said
+    assert "Job reading: 1 requirement, tokens used=30" in said
     assert "done, 1 model call, 1 page(s)" in said
     assert any(line.startswith("   session: ") for line in said)
 
@@ -106,7 +106,7 @@ def test_a_dropped_stream_is_reopened_after_the_last_event_it_delivered(api, ser
     assert api.seen_after == [0, 3]
     assert [i.name for i in stored].count("cv.json") == 1, "nothing stored twice"
     assert any("reconnecting" in line for line in said)
-    assert said.count("   jd_evaluation") == 1, "nothing said twice"
+    assert said.count("   Job reading") == 1, "nothing said twice"
 
 
 def test_a_session_the_server_has_lost_is_not_reconnected_to(api, server):

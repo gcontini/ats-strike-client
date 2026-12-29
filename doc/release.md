@@ -83,16 +83,16 @@ cv                           the Linux x86-64 executable, already +x
 cv-arm64                     the Linux arm64 executable, already +x
 cv.exe                       the Windows executable
 README.md                    the client README, links rewritten for this layout
-cv.toml                      [servers.v11]: folder v11, http://localhost:8080/v3, pipeline v1; edit it
+cv.toml                      [servers.v2]: folder v2, http://localhost:8080/v3, pipeline v2; edit it
 posting.txt                  something to try it on
-v11/                         a server folder
+v2/                          a server folder
   candidate_profile.json     the fictional set, ready to edit
   candidate_data.json
   candidate_preferences.md
   candidate_signature.png
 ```
 
-`cv.toml`'s `[servers.v11]` section names `v11/` and the server the client
+`cv.toml`'s `[servers.v2]` section names `v2/` and the server the client
 sends that folder's files to, so the archive works as soon as it is extracted
 and `url` points at your server:
 

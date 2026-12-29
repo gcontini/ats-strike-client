@@ -34,7 +34,7 @@ def test_a_posting_is_analysed_into_its_job_folder(incoming, workspace, api):
     assert sorted(p.name for p in folder.iterdir()) == ["analysis.json", "job_description.txt", "log.log"]
     assert (folder / "job_description.txt").read_text() == JD_TEXT
     assert json.loads((folder / "analysis.json").read_text()) == analysis()
-    assert f"  v11 {LOG_LINE}" in (folder / "log.log").read_text(), "the analysis' own lines"
+    assert f"  v2 {LOG_LINE}" in (folder / "log.log").read_text(), "the analysis' own lines"
     assert not posting.exists(), "deleted once its folder is there"
     assert api.calls == ["analyze"], "no detection: what is in incoming/ was put there on purpose"
     assert api.seen_job == {"job_description.txt": JD_TEXT.encode()}
@@ -75,11 +75,11 @@ def test_a_failed_analysis_keeps_the_posting_under_error(incoming, workspace, ap
 
 
 def test_a_job_folder_is_moved_as_it_is(incoming, workspace, api):
-    folder = make_job(workspace.incoming, "My_Job", **{"v11/cv.json": "{}"})
+    folder = make_job(workspace.incoming, "My_Job", **{"v2/cv.json": "{}"})
     incoming.handle(folder)
 
     moved = workspace.analyzed / "My_Job"
-    assert (moved / "v11" / "cv.json").read_text() == "{}", "a CV to render again comes along"
+    assert (moved / "v2" / "cv.json").read_text() == "{}", "a CV to render again comes along"
     assert "→ analyzed/ as it is" in (moved / "log.log").read_text()
     assert api.calls == []
 

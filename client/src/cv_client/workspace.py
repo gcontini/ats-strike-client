@@ -23,9 +23,9 @@ holding what it stored for the job; the PDFs sit at the top::
     CV/26-11-13/Acme_Head_of_IT/
         job_description.txt  analysis.json  approval_status.txt  log.log
         cv_jordan_rivera_head_of_it.pdf        the default server's
-        cv_jordan_rivera_head_of_it_v2.pdf     any other server's
-        v11/  cv.json  cv.tex  steps/*.json  candidate_signature.png
-        v2/  cv.json  cv.tex
+        cv_jordan_rivera_head_of_it_other.pdf  any other server's
+        v2/  cv.json  cv.tex  steps/*.json  candidate_signature.png
+        other/  cv.json  cv.tex
 
 :class:`JobFiles` is the only code that knows that layout.
 """

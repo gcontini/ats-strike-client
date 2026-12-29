@@ -125,7 +125,7 @@ jobs:
           if-no-files-found: error
 
   # One archive, every binary, and a data folder ready to run: cv.toml's
-  # [servers.v11] points at the server folder v11/, which holds the fictional
+  # [servers.v2] points at the server folder v2/, which holds the fictional
   # candidate, so extract, cd in, and it works.
   package:
     needs: [tag, build]
@@ -146,16 +146,16 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           set -eux
-          mkdir -p package/v11
+          mkdir -p package/v2
           cp client/README.md package/
           cp client/cv.toml.example package/cv.toml
-          cp examples/candidate/* package/v11/
+          cp examples/candidate/* package/v2/
           cp examples/posting.txt package/
           # The README is written for the repository. Here the fictional
-          # candidate set is already in v11/, posting.txt is beside the binary,
+          # candidate set is already in v2/, posting.txt is beside the binary,
           # and doc/ is on GitHub.
           sed -i 's|(\.\./doc/|(https://github.com/${{ github.repository }}/blob/main/doc/|g' package/README.md
-          sed -i 's|Start from the fictional set in \[`examples/candidate/`\](\.\./examples/candidate)|The fictional set is already in `v11/` — edit it in place.|' package/README.md
+          sed -i 's|Start from the fictional set in \[`examples/candidate/`\](\.\./examples/candidate)|The fictional set is already in `v2/` — edit it in place.|' package/README.md
           sed -i '/^   — copy them into your server folder and edit\.$/d' package/README.md
           sed -i 's|^   cv submit-raw \.\./examples/posting\.txt$|   cv submit-raw posting.txt|' package/README.md
           # The artifact service hands every file back as 644; tar stores the
@@ -164,8 +164,8 @@ jobs:
           # An explicit list, so a missing file fails the step instead of
           # silently shipping a smaller archive.
           FILES="cv cv-arm64 cv.exe README.md cv.toml posting.txt
-                 v11/candidate_profile.json v11/candidate_data.json
-                 v11/candidate_preferences.md v11/candidate_signature.png"
+                 v2/candidate_profile.json v2/candidate_data.json
+                 v2/candidate_preferences.md v2/candidate_signature.png"
           tar -czf "ats-strike-client-$VERSION.tar.gz" -C package $FILES
           tar -tzvf "ats-strike-client-$VERSION.tar.gz"
           # Also create a zip archive for Windows users, with the same paths.

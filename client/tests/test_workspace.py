@@ -134,8 +134,8 @@ def job(tmp_path):
 
 
 @pytest.fixture
-def v11(tmp_path):
-    return make_server(tmp_path / "data", "v11", default=True)
+def v2(tmp_path):
+    return make_server(tmp_path / "data", "v2", default=True)
 
 
 @pytest.fixture
@@ -154,14 +154,14 @@ def test_a_log_line_goes_into_the_job_log_under_the_server_s_name(job, v05):
 
 
 def test_a_step_goes_into_the_server_s_own_subfolder(job, v05):
-    target = JobFiles(job, v05).store(item("CV", "step", "steps/key_points.json", "[]"), JobLog())
-    assert target == job / "v05" / "steps" / "key_points.json"
+    target = JobFiles(job, v05).store(item("CV", "step", "steps/plan.json", "[]"), JobLog())
+    assert target == job / "v05" / "steps" / "plan.json"
     assert target.read_text() == "[]"
 
 
-def test_the_default_server_s_pdf_has_no_suffix(job, v11):
+def test_the_default_server_s_pdf_has_no_suffix(job, v2):
     log = JobLog()
-    target = JobFiles(job, v11).store(item("CV", "cv", "cv.pdf", PDF), log)
+    target = JobFiles(job, v2).store(item("CV", "cv", "cv.pdf", PDF), log)
     assert target == job / f"{STEM}.pdf"
     assert target.read_bytes() == PDF
     assert any(f"CV Path: {STEM}.pdf" in line for line in log.lines)
@@ -172,12 +172,12 @@ def test_any_other_server_s_pdf_ends_in_its_name(job, v05):
     assert target == job / f"{STEM}_v05.pdf"
 
 
-def test_after_the_pdf_the_pack_s_images_go_beside_the_tex(job, v11):
-    (v11.folder / "logo.jpeg").write_bytes(b"logo")
-    (v11.folder / "cache").mkdir()
-    (v11.folder / "cache" / "deep.png").write_bytes(b"not top level")
-    JobFiles(job, v11).store(item("CV", "cv", "cv.pdf", PDF), JobLog())
-    assert sorted(p.name for p in (job / "v11").iterdir()) == ["candidate_signature.png", "logo.jpeg"]
+def test_after_the_pdf_the_pack_s_images_go_beside_the_tex(job, v2):
+    (v2.folder / "logo.jpeg").write_bytes(b"logo")
+    (v2.folder / "cache").mkdir()
+    (v2.folder / "cache" / "deep.png").write_bytes(b"not top level")
+    JobFiles(job, v2).store(item("CV", "cv", "cv.pdf", PDF), JobLog())
+    assert sorted(p.name for p in (job / "v2").iterdir()) == ["candidate_signature.png", "logo.jpeg"]
 
 
 def test_a_cache_step_goes_into_the_server_folder(job, v05):
@@ -213,16 +213,16 @@ def test_a_name_that_would_leave_its_folder_is_skipped(job, v05, name):
 def test_what_a_server_is_sent_is_the_posting_its_analysis_and_its_own_files(job, v05):
     (job / "v05" / "steps").mkdir(parents=True)
     (job / "v05" / "cv.json").write_text("{}")
-    (job / "v05" / "steps" / "key_points.json").write_text("[]")
-    (job / "v11").mkdir()
-    (job / "v11" / "cv.json").write_text("not v05's")
+    (job / "v05" / "steps" / "plan.json").write_text("[]")
+    (job / "v2").mkdir()
+    (job / "v2" / "cv.json").write_text("not v05's")
     (job / "log.log").write_text("not sent")
 
     assert sorted(JobFiles(job, v05).outgoing()) == [
         "analysis.json",
         "cv.json",
         "job_description.txt",
-        "steps/key_points.json",
+        "steps/plan.json",
     ]
 
 
