@@ -39,7 +39,7 @@ wheels = [
 
 [[package]]
 name = "ats-strike-client"
-version = "3.2.0"
+version = "3.2.1"
 source = { editable = "client" }
 dependencies = [
     { name = "ats-strike-contracts" },
